@@ -1,0 +1,414 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../models/feed_post.dart';
+import '../models/movie.dart';
+import '../providers/auth_provider.dart';
+import '../services/movie_service.dart';
+import '../services/social_service.dart';
+import '../services/watchlist_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/feed_post_card.dart';
+import '../widgets/review_bottom_sheet.dart';
+import '../widgets/ui/common.dart';
+import '../widgets/ui/poster_image.dart';
+import '../widgets/ui/poster_tint.dart';
+import '../widgets/ui/skeleton.dart';
+import '../widgets/ui/star_rating.dart';
+
+// Scheda di un film o di una serie: dati TMDB e recensioni della community
+class MovieDetailsScreen extends StatefulWidget {
+  final Movie movie;
+
+  const MovieDetailsScreen({super.key, required this.movie});
+
+  @override
+  State<MovieDetailsScreen> createState() => _MovieDetailsScreenState();
+}
+
+class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
+  final MovieService _movieService = MovieService();
+  final SocialService _socialService = SocialService();
+  final WatchlistService _watchlistService = WatchlistService();
+
+  // null finché non so se il titolo è nella lista
+  bool? _inWatchlist;
+  bool _watchlistBusy = false;
+
+  // Parto dai dati che ho già (dalla Home o dalla ricerca) e li completo
+  late Movie _movie = widget.movie;
+  late Future<List<FeedPost>> _reviewsFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDetails();
+    _reviewsFuture = _loadReviews();
+    _loadWatchlistStatus();
+  }
+
+  String? get _userId => context.read<AuthProvider>().user?["id"]?.toString();
+
+  Future<void> _loadWatchlistStatus() async {
+    final userId = _userId;
+    if (userId == null) return;
+    try {
+      final inList =
+          await _watchlistService.contains(userId, _movie.mediaType, _movie.id);
+      if (mounted) setState(() => _inWatchlist = inList);
+    } catch (_) {
+      // Senza stato il pulsante resta nascosto
+    }
+  }
+
+  Future<void> _toggleWatchlist() async {
+    final userId = _userId;
+    final wasIn = _inWatchlist;
+    if (userId == null || wasIn == null || _watchlistBusy) return;
+
+    // Aggiornamento immediato, poi conferma dal server
+    setState(() {
+      _inWatchlist = !wasIn;
+      _watchlistBusy = true;
+    });
+
+    try {
+      if (wasIn) {
+        await _watchlistService.remove(userId, _movie.mediaType, _movie.id);
+      } else {
+        await _watchlistService.add(userId, _movie.mediaType, _movie.id);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _inWatchlist = wasIn);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Lista non aggiornata. Riprova.")),
+      );
+    } finally {
+      if (mounted) setState(() => _watchlistBusy = false);
+    }
+  }
+
+  Future<void> _loadDetails() async {
+    try {
+      final full = await _movieService.getMedia(_movie.mediaType, _movie.id);
+      if (mounted) setState(() => _movie = full);
+    } catch (_) {
+      // Restano i dati di partenza
+    }
+  }
+
+  // Trascina in giù dalla cima: ricarica scheda, recensioni e stato della lista
+  Future<void> _refresh() async {
+    final reviews = _loadReviews();
+    setState(() => _reviewsFuture = reviews);
+    await Future.wait([
+      _loadDetails(),
+      _loadWatchlistStatus(),
+      reviews.then((_) {}, onError: (_) {}),
+    ]);
+  }
+
+  Future<List<FeedPost>> _loadReviews() {
+    final viewerId = context.read<AuthProvider>().user?["id"]?.toString();
+    return _socialService.getMediaReviews(
+        _movie.mediaType, _movie.id, viewerId);
+  }
+
+  Future<void> _openReview() async {
+    final published = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => ReviewBottomSheet(
+        tmdbId: _movie.id,
+        mediaType: _movie.mediaType,
+        movieTitle: _movie.title,
+      ),
+    );
+    if (published == true && mounted) {
+      setState(() {
+        _reviewsFuture = _loadReviews();
+        // Registrare la visione lo toglie dalla lista "Da vedere"
+        if (_inWatchlist == true) _inWatchlist = false;
+      });
+      WatchlistService.changes.value++;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final movie = _movie;
+
+    return PosterTintBuilder(
+      posterPath: movie.posterPath,
+      builder: (context, tint) {
+        return Scaffold(
+          extendBodyBehindAppBar: true,
+          appBar: AppBar(
+            // Trasparente sopra la luce della locandina, scura quando il testo ci scorre sotto
+            backgroundColor: WidgetStateColor.resolveWith((states) =>
+                states.contains(WidgetState.scrolledUnder)
+                    ? AppColors.background.withOpacity(0.94)
+                    : Colors.transparent),
+          ),
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: _openReview,
+            backgroundColor: AppColors.accent,
+            foregroundColor: AppColors.onAccent,
+            shape: const StadiumBorder(),
+            icon: const Icon(Icons.edit_note_rounded),
+            label: const Text(
+              "Registra visione",
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+            ),
+          ),
+          body: Container(
+            // La luce della locandina scende dall'alto sulla pagina
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: const Alignment(0, 0.4),
+                colors: [
+                  Color.alphaBlend(
+                    (tint ?? AppColors.background)
+                        .withOpacity(tint == null ? 0 : 0.4),
+                    AppColors.background,
+                  ),
+                  AppColors.background,
+                ],
+              ),
+            ),
+            child: SafeArea(
+              bottom: false,
+              child: RefreshIndicator(
+                onRefresh: _refresh,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(20, 56, 20, 120),
+                  children: [
+                    _buildHeader(movie, tint),
+                    const SizedBox(height: 24),
+                    Text(movie.title, style: AppText.display(32)),
+                    if (_inWatchlist != null) ...[
+                      const SizedBox(height: 16),
+                      _buildWatchlistButton(),
+                    ],
+                    const SizedBox(height: 28),
+                    Text("Trama", style: AppText.display(18)),
+                    const SizedBox(height: 10),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 620),
+                      child: Text(
+                        movie.overview.isNotEmpty
+                            ? movie.overview
+                            : "Trama non disponibile.",
+                        style: const TextStyle(
+                          color: AppColors.textBody,
+                          fontSize: 16,
+                          height: 1.6,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 36),
+                    _buildReviews(),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildWatchlistButton() {
+    final inList = _inWatchlist == true;
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: AnimatedSwitcher(
+        duration: AppMotion.of(context, AppMotion.fast),
+        child: inList
+            ? FilledButton.tonalIcon(
+                key: const ValueKey("in"),
+                onPressed: _toggleWatchlist,
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.accent.withOpacity(0.16),
+                  foregroundColor: AppColors.accent,
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                ),
+                icon: const Icon(Icons.bookmark_rounded, size: 20),
+                label: const Text("Nella tua lista"),
+              )
+            : OutlinedButton.icon(
+                key: const ValueKey("out"),
+                onPressed: _toggleWatchlist,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                ),
+                icon: const Icon(Icons.bookmark_add_outlined, size: 20),
+                label: const Text("Da vedere"),
+              ),
+      ),
+    );
+  }
+
+  Widget _buildHeader(Movie movie, Color? tint) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        AnimatedContainer(
+          duration: AppMotion.of(context, AppMotion.tint),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.poster),
+            boxShadow: [
+              BoxShadow(
+                color: (tint ?? Colors.black).withOpacity(0.45),
+                offset: const Offset(0, 14),
+                blurRadius: 32,
+              ),
+            ],
+          ),
+          child: PosterImage(
+            posterPath: movie.posterPath,
+            title: movie.title,
+            width: 132,
+            height: 198,
+          ),
+        ),
+        const SizedBox(width: 18),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                [movie.typeLabel, if (movie.year.isNotEmpty) movie.year]
+                    .join(" · "),
+                style: const TextStyle(
+                  color: AppColors.textMuted,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: AppText.tabular,
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (movie.voteAverage > 0)
+                Row(
+                  children: [
+                    const Icon(Icons.star_rounded,
+                        color: AppColors.accent, size: 20),
+                    const SizedBox(width: 4),
+                    Text(
+                      movie.voteAverage.toStringAsFixed(1).replaceAll(".", ","),
+                      style: AppText.display(20)
+                          .copyWith(fontFeatures: AppText.tabular),
+                    ),
+                    const SizedBox(width: 6),
+                    const Text(
+                      "su TMDB",
+                      style:
+                          TextStyle(color: AppColors.textFaint, fontSize: 12),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildReviews() {
+    return FutureBuilder<List<FeedPost>>(
+      future: _reviewsFuture,
+      builder: (context, snapshot) {
+        final title = Text("Recensioni", style: AppText.display(22));
+
+        // Il backend le ordina per Mi piace + commenti: lo dico solo se c'è più di una recensione
+        final orderHint = (snapshot.data?.length ?? 0) > 1
+            ? const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: Text(
+                  "Prima le più apprezzate, per Mi piace e commenti",
+                  style: TextStyle(color: AppColors.textFaint, fontSize: 13),
+                ),
+              )
+            : const SizedBox.shrink();
+
+        if (snapshot.connectionState == ConnectionState.waiting &&
+            !snapshot.hasData) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              title,
+              const SizedBox(height: 16),
+              const Skeleton(height: 120, radius: AppRadius.card),
+            ],
+          );
+        }
+
+        if (snapshot.hasError) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              title,
+              MessageState(
+                icon: Icons.cloud_off_rounded,
+                title: "Recensioni non disponibili",
+                actionLabel: "Riprova",
+                onAction: () => setState(() => _reviewsFuture = _loadReviews()),
+                isError: true,
+              ),
+            ],
+          );
+        }
+
+        final reviews = snapshot.data ?? [];
+        final rated = reviews.where((r) => r.rating > 0).toList();
+        final average = rated.isEmpty
+            ? null
+            : rated.map((r) => r.rating).reduce((a, b) => a + b) / rated.length;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            title,
+            const SizedBox(height: 8),
+            if (average != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Row(
+                  children: [
+                    StarRating(rating: (average * 2).round() / 2, size: 18),
+                    const SizedBox(width: 8),
+                    Text(
+                      "${formatRating(double.parse(average.toStringAsFixed(1)))} su Cinemapp · "
+                      "${reviews.length == 1 ? "1 visione" : "${reviews.length} visioni"}",
+                      style: const TextStyle(
+                        color: AppColors.textMuted,
+                        fontFeatures: AppText.tabular,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            orderHint,
+            if (reviews.isEmpty)
+              const MessageState(
+                icon: Icons.rate_review_outlined,
+                title: "Nessuna recensione",
+                message: "Registra la tua visione e scrivi la prima.",
+              )
+            else
+              for (final post in reviews)
+                FeedPostCard(
+                  key: ValueKey(post.logId),
+                  post: post,
+                  showMovie: false,
+                ),
+          ],
+        );
+      },
+    );
+  }
+}

@@ -1,0 +1,106 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../widgets/ui/auth_layout.dart';
+import '../widgets/ui/common.dart';
+import '../providers/auth_provider.dart';
+import 'onboarding_screen.dart';
+
+class RegisterScreen extends StatefulWidget {
+  const RegisterScreen({super.key});
+
+  @override
+  State<RegisterScreen> createState() => _RegisterScreenState();
+}
+
+class _RegisterScreenState extends State<RegisterScreen> {
+  final _usernameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+
+  bool _isLoading = false;
+  String? _errorMessage;
+
+  Future<void> _handleRegister() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final success = await context.read<AuthProvider>().register(
+            _usernameController.text.trim(),
+            _emailController.text.trim(),
+            _passwordController.text,
+          );
+
+      if (success && mounted) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const OnboardingScreen()),
+        );
+      }
+    } catch (e) {
+      setState(() {
+        _errorMessage = friendlyError(e);
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _usernameController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AuthLayout(
+      showBack: true,
+      title: "Crea il tuo account",
+      subtitle: "Ti servono solo uno username, la tua email e una password.",
+      children: [
+        TextField(
+          controller: _usernameController,
+          autofillHints: const [AutofillHints.newUsername],
+          textInputAction: TextInputAction.next,
+          decoration: const InputDecoration(
+            labelText: "Username",
+            helperText: "È il nome che vedranno gli altri nel feed",
+          ),
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _emailController,
+          keyboardType: TextInputType.emailAddress,
+          autofillHints: const [AutofillHints.email],
+          textInputAction: TextInputAction.next,
+          decoration: const InputDecoration(labelText: "Email"),
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _passwordController,
+          obscureText: true,
+          autofillHints: const [AutofillHints.newPassword],
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _handleRegister(),
+          decoration: const InputDecoration(labelText: "Password"),
+        ),
+        const SizedBox(height: 24),
+        if (_errorMessage != null) FormErrorText(_errorMessage!),
+        LoadingFilledButton(
+          label: "Registrati",
+          isLoading: _isLoading,
+          onPressed: _handleRegister,
+        ),
+      ],
+    );
+  }
+}

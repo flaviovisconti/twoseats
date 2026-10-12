@@ -1,0 +1,462 @@
+import 'dart:ui' show ImageFilter;
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../models/feed_post.dart';
+import '../providers/auth_provider.dart';
+import '../screens/movie_details_screen.dart';
+import '../screens/user_profile_screen.dart';
+import '../services/movie_service.dart';
+import '../services/social_service.dart';
+import '../theme/app_theme.dart';
+import '../utils/time_ago.dart';
+import 'comments_bottom_sheet.dart';
+import 'ui/common.dart';
+import 'ui/poster_image.dart';
+import 'ui/poster_tint.dart';
+import 'ui/pressable.dart';
+import 'ui/star_rating.dart';
+
+class FeedPostCard extends StatefulWidget {
+  final FeedPost post;
+
+  // Se true, toccando nome o avatar si apre il profilo dell'autore
+  final bool openAuthorOnTap;
+
+  // Nella scheda del film il film è già in pagina: si mostra solo il voto
+  final bool showMovie;
+
+  const FeedPostCard({
+    super.key,
+    required this.post,
+    this.openAuthorOnTap = true,
+    this.showMovie = true,
+  });
+
+  @override
+  State<FeedPostCard> createState() => _FeedPostCardState();
+}
+
+class _FeedPostCardState extends State<FeedPostCard> {
+  final SocialService _socialService = SocialService();
+  final MovieService _movieService = MovieService();
+
+  // Copia locale dei contatori: si aggiornano subito al tocco
+  late bool _liked;
+  late int _likeCount;
+  late int _commentCount;
+  bool _likeInProgress = false;
+  bool _spoilerVisible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncFromPost();
+  }
+
+  // Quando il feed viene ricaricato la card riceve un post aggiornato
+  @override
+  void didUpdateWidget(FeedPostCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.post != widget.post) {
+      _syncFromPost();
+    }
+  }
+
+  void _syncFromPost() {
+    _liked = widget.post.likedByMe;
+    _likeCount = widget.post.likeCount;
+    _commentCount = widget.post.commentCount;
+  }
+
+  Future<void> _toggleLike() async {
+    final userId = context.read<AuthProvider>().user?["id"]?.toString();
+    if (userId == null || _likeInProgress) return;
+
+    final wasLiked = _liked;
+
+    // Aggiornamento "ottimistico": cambio subito l'interfaccia, poi chiedo al server
+    setState(() {
+      _likeInProgress = true;
+      _liked = !wasLiked;
+      _likeCount += wasLiked ? -1 : 1;
+    });
+
+    try {
+      final status = wasLiked
+          ? await _socialService.unlikePost(widget.post.logId, userId)
+          : await _socialService.likePost(widget.post.logId, userId);
+      if (!mounted) return;
+      setState(() {
+        _liked = status.likedByMe;
+        _likeCount = status.likeCount;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      // Il server ha dato errore: torno allo stato precedente
+      setState(() {
+        _liked = wasLiked;
+        _likeCount += wasLiked ? 1 : -1;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Mi piace non salvato. Riprova.")),
+      );
+    } finally {
+      if (mounted) setState(() => _likeInProgress = false);
+    }
+  }
+
+  void _openComments() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => CommentsBottomSheet(
+        logId: widget.post.logId,
+        onCountChanged: (count) {
+          if (mounted) setState(() => _commentCount = count);
+        },
+      ),
+    );
+  }
+
+  Future<void> _openMovie() async {
+    try {
+      final movie = await _movieService.getMedia(
+          widget.post.mediaType, widget.post.tmdbId);
+      if (!mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => MovieDetailsScreen(movie: movie)),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Impossibile aprire la scheda del film.")),
+      );
+    }
+  }
+
+  void _openAuthor() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => UserProfileScreen(
+          userId: widget.post.userId,
+          initialUsername: widget.post.username,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final post = widget.post;
+
+    return PosterTintBuilder(
+      posterPath: post.posterPath,
+      builder: (context, tint) {
+        return Container(
+          margin: const EdgeInsets.only(bottom: 14),
+          decoration: BoxDecoration(
+            color: tint == null ? AppColors.surface : null,
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            // La luce della locandina che si riflette sulla card
+            gradient: tint == null
+                ? null
+                : LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: const Alignment(0.6, 0.9),
+                    colors: [
+                      Color.alphaBlend(
+                          tint.withOpacity(0.22), AppColors.surface),
+                      AppColors.surface,
+                    ],
+                  ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 8, 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildHeader(post),
+                const SizedBox(height: 14),
+                if (widget.showMovie)
+                  _buildMovieRow(post, tint)
+                else
+                  _buildRatingOnly(post),
+                if (post.reviewText != null && post.reviewText!.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: _buildReview(post),
+                  ),
+                ],
+                const SizedBox(height: 4),
+                _buildActions(),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildHeader(FeedPost post) {
+    final header = Row(
+      children: [
+        UserAvatar(username: post.username, size: 36),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                post.username,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppColors.textPrimary,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                // I post vecchi non hanno createdAt: mostro la data di visione
+                post.createdAt != null
+                    ? timeAgo(post.createdAt)
+                    : post.watchDate,
+                style: const TextStyle(color: AppColors.textFaint, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    if (!widget.openAuthorOnTap) return header;
+    return Pressable(onTap: _openAuthor, child: header);
+  }
+
+  Widget _buildMovieRow(FeedPost post, Color? tint) {
+    return Pressable(
+      onTap: _openMovie,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AnimatedContainer(
+            duration: AppMotion.of(context, AppMotion.tint),
+            curve: AppMotion.easeOut,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadius.poster),
+              boxShadow: [
+                BoxShadow(
+                  color: (tint ?? Colors.black).withOpacity(0.35),
+                  offset: const Offset(0, 8),
+                  blurRadius: 20,
+                ),
+              ],
+            ),
+            child: PosterImage(
+              posterPath: post.posterPath,
+              title: post.movieTitle,
+              width: 76,
+              height: 114,
+              size: "w185",
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  post.movieTitle ?? "Film #${post.tmdbId}",
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.display(20),
+                ),
+                const SizedBox(height: 8),
+                StarRating(rating: post.rating, size: 16),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Icon(
+                      post.isRewatch
+                          ? Icons.replay_rounded
+                          : Icons.visibility_outlined,
+                      size: 14,
+                      color: AppColors.textFaint,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        "${post.isRewatch ? "Rivisto" : "Visto"} il ${_formatDate(post.watchDate)}",
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.textFaint,
+                          fontSize: 12,
+                          fontFeatures: AppText.tabular,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRatingOnly(FeedPost post) {
+    return Row(
+      children: [
+        StarRating(rating: post.rating, size: 16),
+        const SizedBox(width: 10),
+        if (post.isRewatch)
+          const Row(
+            children: [
+              Icon(Icons.replay_rounded, size: 14, color: AppColors.textFaint),
+              SizedBox(width: 4),
+              Text(
+                "Rivisto",
+                style: TextStyle(color: AppColors.textFaint, fontSize: 12),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _buildReview(FeedPost post) {
+    final text = Text(
+      post.reviewText!,
+      style: const TextStyle(
+        color: AppColors.textBody,
+        fontSize: 15,
+        height: 1.5,
+      ),
+    );
+
+    // Lo spoiler si nasconde solo agli altri: la propria recensione si legge sempre
+    final myId = context.read<AuthProvider>().user?["id"]?.toString();
+    final isMine = myId != null && myId == post.userId;
+    if (post.hasSpoilers != true || isMine) return text;
+
+    // Spoiler: il testo resta sfocato finché non lo si tocca
+    final blur = _spoilerVisible ? 0.0 : 7.0;
+    return Pressable(
+      onTap: _spoilerVisible ? null : () => setState(() => _spoilerVisible = true),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          TweenAnimationBuilder<double>(
+            tween: Tween(end: blur),
+            duration: AppMotion.of(context, AppMotion.fast),
+            curve: AppMotion.easeOut,
+            builder: (context, sigma, child) => ImageFiltered(
+              imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+              child: child,
+            ),
+            child: ExcludeSemantics(excluding: !_spoilerVisible, child: text),
+          ),
+          AnimatedOpacity(
+            opacity: _spoilerVisible ? 0 : 1,
+            duration: AppMotion.of(context, AppMotion.fast),
+            child: IgnorePointer(
+              ignoring: _spoilerVisible,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                decoration: const ShapeDecoration(
+                  color: AppColors.surfaceHighest,
+                  shape: StadiumBorder(),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.visibility_off_outlined,
+                        size: 16, color: AppColors.accent),
+                    SizedBox(width: 8),
+                    Text(
+                      "Spoiler: tocca per leggere",
+                      style: TextStyle(
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActions() {
+    return Row(
+      children: [
+        IconButton(
+          onPressed: _toggleLike,
+          tooltip: _liked ? "Togli Mi piace" : "Mi piace",
+          icon: AnimatedSwitcher(
+            duration: AppMotion.of(context, AppMotion.press),
+            transitionBuilder: (child, animation) => ScaleTransition(
+              scale: Tween<double>(begin: 0.8, end: 1).animate(animation),
+              child: FadeTransition(opacity: animation, child: child),
+            ),
+            child: Icon(
+              _liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+              key: ValueKey(_liked),
+              color: _liked ? AppColors.accent : AppColors.textMuted,
+              size: 22,
+            ),
+          ),
+        ),
+        _Count(_likeCount),
+        const SizedBox(width: 8),
+        IconButton(
+          onPressed: _openComments,
+          tooltip: "Commenti",
+          icon: const Icon(Icons.chat_bubble_outline_rounded,
+              color: AppColors.textMuted, size: 21),
+        ),
+        _Count(_commentCount),
+      ],
+    );
+  }
+}
+
+class _Count extends StatelessWidget {
+  final int value;
+
+  const _Count(this.value);
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      "$value",
+      style: const TextStyle(
+        color: AppColors.textMuted,
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        fontFeatures: AppText.tabular,
+      ),
+    );
+  }
+}
+
+// "2026-10-01" -> "1 ott 2026"
+String _formatDate(String isoDate) {
+  final date = DateTime.tryParse(isoDate);
+  if (date == null) return isoDate;
+  const months = [
+    "gen", "feb", "mar", "apr", "mag", "giu",
+    "lug", "ago", "set", "ott", "nov", "dic",
+  ];
+  return "${date.day} ${months[date.month - 1]} ${date.year}";
+}

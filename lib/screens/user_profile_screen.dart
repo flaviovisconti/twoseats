@@ -1,0 +1,394 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../models/user_profile.dart';
+import '../providers/auth_provider.dart';
+import '../services/social_service.dart';
+import '../services/watchlist_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/feed_post_card.dart';
+import '../widgets/ui/common.dart';
+import '../widgets/ui/poster_tile.dart';
+import '../widgets/ui/poster_tint.dart';
+import '../widgets/ui/skeleton.dart';
+import '../widgets/ui/star_rating.dart';
+import 'login_screen.dart';
+
+// Profilo di un utente: intestazione, statistiche e diario dei film visti.
+// Usato sia per il proprio profilo (tab "Profilo") sia aprendo un utente dal feed.
+class UserProfileScreen extends StatefulWidget {
+  final String userId;
+
+  // Username già noto (dal feed): lo mostro subito mentre il profilo si carica
+  final String? initialUsername;
+
+  const UserProfileScreen({
+    super.key,
+    required this.userId,
+    this.initialUsername,
+  });
+
+  @override
+  State<UserProfileScreen> createState() => _UserProfileScreenState();
+}
+
+class _UserProfileScreenState extends State<UserProfileScreen> {
+  final SocialService _socialService = SocialService();
+  late Future<UserProfile> _profileFuture;
+
+  String? get _viewerId => context.read<AuthProvider>().user?["id"]?.toString();
+
+  bool get _isOwnProfile => widget.userId == _viewerId;
+
+  @override
+  void initState() {
+    super.initState();
+    _profileFuture = _socialService.getUserProfile(widget.userId, _viewerId);
+    WatchlistService.changes.addListener(_refresh);
+  }
+
+  @override
+  void dispose() {
+    WatchlistService.changes.removeListener(_refresh);
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    if (!mounted) return;
+    final future = _socialService.getUserProfile(widget.userId, _viewerId);
+    setState(() {
+      _profileFuture = future;
+    });
+    try {
+      await future;
+    } catch (_) {
+      // L'errore viene già mostrato dal FutureBuilder
+    }
+  }
+
+  Future<void> _logout() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("Vuoi uscire?"),
+        content: const Text("Dovrai accedere di nuovo con email e password."),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text("Annulla"),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text("Esci", style: TextStyle(color: AppColors.error)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    context.read<AuthProvider>().logout();
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_isOwnProfile ? "Profilo" : (widget.initialUsername ?? "Profilo")),
+        actions: [
+          if (_isOwnProfile)
+            IconButton(
+              icon: const Icon(Icons.logout_rounded),
+              tooltip: "Esci",
+              onPressed: _logout,
+            ),
+        ],
+      ),
+      body: FutureBuilder<UserProfile>(
+        future: _profileFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting &&
+              !snapshot.hasData) {
+            return _buildLoading();
+          }
+
+          if (snapshot.hasError) {
+            return RefreshIndicator(
+              onRefresh: _refresh,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: [
+                  const SizedBox(height: 80),
+                  MessageState(
+                    icon: Icons.cloud_off_rounded,
+                    title: "Profilo non disponibile",
+                    message: friendlyError(snapshot.error!),
+                    actionLabel: "Riprova",
+                    onAction: _refresh,
+                    isError: true,
+                  ),
+                ],
+              ),
+            );
+          }
+
+          final profile = snapshot.data!;
+          final latestPoster =
+              profile.posts.isNotEmpty ? profile.posts.first.posterPath : null;
+
+          return RefreshIndicator(
+            onRefresh: _refresh,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.zero,
+              children: [
+                PosterTintBuilder(
+                  posterPath: latestPoster,
+                  builder: (context, tint) => _buildHeader(profile, tint),
+                ),
+                _buildWatchlist(profile),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 28, 20, 14),
+                  child: Text("Diario", style: AppText.display(22)),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: profile.posts.isEmpty
+                      ? _buildEmptyDiary()
+                      : Column(
+                          children: [
+                            // Dentro il profilo non serve riaprire l'autore toccando il nome
+                            for (final post in profile.posts)
+                              FeedPostCard(
+                                key: ValueKey(post.logId),
+                                post: post,
+                                openAuthorOnTap: false,
+                              ),
+                          ],
+                        ),
+                ),
+                const SizedBox(height: 16),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildLoading() {
+    return ListView(
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+      children: const [
+        Row(
+          children: [
+            Skeleton(width: 72, height: 72, radius: 36),
+            SizedBox(width: 16),
+            Skeleton(width: 140, height: 24),
+          ],
+        ),
+        SizedBox(height: 28),
+        Skeleton(height: 44),
+        SizedBox(height: 32),
+        FeedPostSkeleton(),
+      ],
+    );
+  }
+
+  // Intestazione illuminata dalla locandina dell'ultimo film registrato
+  Widget _buildHeader(UserProfile profile, Color? tint) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            (tint ?? AppColors.background).withOpacity(tint == null ? 1 : 0.28),
+            AppColors.background,
+          ],
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              UserAvatar(
+                username: profile.username,
+                size: 72,
+                highlighted: _isOwnProfile,
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      profile.username,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.display(30),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      profile.logCount == 1
+                          ? "1 visione registrata"
+                          : "${profile.logCount} visioni registrate",
+                      style: const TextStyle(
+                        color: AppColors.textMuted,
+                        fontFeatures: AppText.tabular,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          Row(
+            children: [
+              Expanded(child: _Stat(value: "${profile.filmCount}", label: "Film")),
+              Expanded(
+                  child: _Stat(value: "${profile.reviewCount}", label: "Recensioni")),
+              Expanded(
+                child: _Stat(
+                  value: profile.averageRating != null
+                      ? formatRating(profile.averageRating!)
+                      : "-",
+                  label: "Voto medio",
+                  icon: Icons.star_rounded,
+                ),
+              ),
+              Expanded(
+                child: _Stat(
+                  value: "${profile.likesReceived}",
+                  label: "Mi piace",
+                  icon: Icons.favorite_rounded,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Riga orizzontale dei titoli da vedere, come le sezioni della Home
+  Widget _buildWatchlist(UserProfile profile) {
+    final items = profile.watchlist;
+    // Sul profilo di un altro, una lista vuota non dice niente: la nascondo
+    if (items.isEmpty && !_isOwnProfile) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text("Da vedere", style: AppText.display(22)),
+              const SizedBox(width: 8),
+              if (items.isNotEmpty)
+                Text(
+                  "${items.length}",
+                  style: const TextStyle(
+                    color: AppColors.textFaint,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: AppText.tabular,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (items.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 20),
+            child: Row(
+              children: [
+                Icon(Icons.bookmark_add_outlined, color: AppColors.textFaint),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    "Salva quello che vuoi guardare con il pulsante \"Da vedere\" nella scheda del titolo.",
+                    style: TextStyle(color: AppColors.textMuted, height: 1.45),
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          SizedBox(
+            height: 112 * 1.5 + 52,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              itemCount: items.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 12),
+              itemBuilder: (context, index) => PosterTile(
+                movie: items[index],
+                width: 112,
+                height: 168,
+                showType: true,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildEmptyDiary() {
+    return MessageState(
+      icon: Icons.movie_outlined,
+      title: _isOwnProfile ? "Il tuo diario è vuoto" : "Diario vuoto",
+      message: _isOwnProfile
+          ? "Cerca un film dalla scheda Cerca e registra la tua prima visione."
+          : "Non ha ancora registrato nessun film.",
+    );
+  }
+}
+
+// Numero grande con etichetta sotto, senza riquadro
+class _Stat extends StatelessWidget {
+  final String value;
+  final String label;
+  final IconData? icon;
+
+  const _Stat({required this.value, required this.label, this.icon});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 16, color: AppColors.accent),
+              const SizedBox(width: 3),
+            ],
+            Flexible(
+              child: Text(
+                value,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.display(24).copyWith(
+                  fontFeatures: AppText.tabular,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: const TextStyle(color: AppColors.textFaint, fontSize: 12),
+        ),
+      ],
+    );
+  }
+}
