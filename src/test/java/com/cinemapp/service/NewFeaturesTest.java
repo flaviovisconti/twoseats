@@ -99,11 +99,42 @@ class NewFeaturesTest {
 
     @Test
     void ogniUmoreHaGeneriPerFilmESerie() {
-        for (String mood : List.of("leggero", "commovente", "tensione", "cervellotico", "adrenalina")) {
+        for (String mood : List.of("leggero", "risate", "romantico", "commovente", "horror", "tensione",
+                "giallo", "cervellotico", "adrenalina", "fantastico", "famiglia", "storia", "documentario")) {
             assertThat(Moods.genres(mood, "movie")).isNotBlank();
             assertThat(Moods.genres(mood, "tv")).isNotBlank();
             assertThat(Moods.label(mood)).isNotBlank();
         }
         assertThat(Moods.genres("boh", "movie")).isNull();
+    }
+
+    @Test
+    void sorprendimiNonProponeTitoliEsclusiOSenzaLocandina() {
+        TmdbMovieDto seen = new TmdbMovieDto();
+        seen.setId(1L);
+        seen.setTitle("Già visto");
+        seen.setPosterPath("/1.jpg");
+        TmdbMovieDto noPoster = new TmdbMovieDto();
+        noPoster.setId(2L);
+        noPoster.setTitle("Senza locandina");
+        TmdbMovieDto ok = new TmdbMovieDto();
+        ok.setId(3L);
+        ok.setTitle("Da vedere");
+        ok.setPosterPath("/3.jpg");
+
+        for (int i = 0; i < 20; i++) {
+            assertThat(SurpriseService.pickFrom(List.of(seen, noPoster, ok), "movie",
+                    java.util.Set.of("movie:1"), new java.util.Random(i)).getId()).isEqualTo("3");
+        }
+        assertThat(SurpriseService.pickFrom(List.of(seen), "movie", java.util.Set.of("movie:1"),
+                new java.util.Random())).isNull();
+    }
+
+    @Test
+    void iPeriodiDiventanoAnni() {
+        assertThat(SurpriseService.eraYears("classici")).containsExactly(1900, 1989);
+        assertThat(SurpriseService.eraYears("90-2000")).containsExactly(1990, 2009);
+        assertThat(SurpriseService.eraYears(null)).isNull();
+        assertThat(SurpriseService.eraYears("boh")).isNull();
     }
 }

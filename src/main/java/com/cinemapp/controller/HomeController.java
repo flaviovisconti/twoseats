@@ -12,6 +12,11 @@ import com.cinemapp.service.HomeService;
 import com.cinemapp.service.TmdbService;
 import com.cinemapp.service.Moods;
 import com.cinemapp.service.TonightService;
+import com.cinemapp.service.SurpriseService;
+import com.cinemapp.dto.home.SurpriseDto;
+import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
 import com.cinemapp.dto.home.TonightDto;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -37,8 +42,9 @@ public class HomeController {
     private final HomeService homeService;
     private final TmdbService tmdbService;
     private final TonightService tonightService;
+    private final SurpriseService surpriseService;
 
-    private static final int MAX_PROVIDERS = 20;
+    private static final int MAX_PROVIDERS = 24;
 
     // type: "all" (predefinito), "movie" o "tv"
     @GetMapping("/api/home")
@@ -62,12 +68,36 @@ public class HomeController {
                 Moods.isValid(mood) ? mood : null, mine, Math.max(1, Math.min(page, 50))));
     }
 
+    // "Sorprendimi": un titolo a caso tra quelli che rispettano le scelte.
+    // minRating: voto TMDB minimo; era: classici, 90-2000, recenti, nuovi;
+    // exclude: titoli già proposti in questa serata ("movie:1,tv:2")
+    @GetMapping("/api/tonight/surprise")
+    public ResponseEntity<SurpriseDto> surprise(
+            @RequestAttribute(AuthFilter.USER_ID) UUID me,
+            @RequestParam(defaultValue = "all") String type,
+            @RequestParam(required = false) Integer maxRuntime,
+            @RequestParam(required = false) String mood,
+            @RequestParam(defaultValue = "false") boolean mine,
+            @RequestParam(required = false) Double minRating,
+            @RequestParam(required = false) String era,
+            @RequestParam(defaultValue = "") String exclude) {
+        Set<String> excluded = Arrays.stream(exclude.split(","))
+                .filter(k -> k.matches("(movie|tv):\\d+"))
+                .limit(100)
+                .collect(Collectors.toSet());
+        Double rating = minRating == null ? null : Math.max(0, Math.min(minRating, 9));
+        return ResponseEntity.ok(surpriseService.surprise(me, new SurpriseService.Request(
+                normalizeFilter(type), Moods.isValid(mood) ? mood : null, maxRuntime, mine, rating, era, excluded)));
+    }
+
     // Le piattaforme di streaming in Italia, per scegliere i propri abbonamenti
     @GetMapping("/api/providers")
     public ResponseEntity<List<ProviderDto>> providers() {
         Map<Long, TmdbNamedDto> all = new LinkedHashMap<>();
         for (String type : List.of("movie", "tv")) {
-            tmdbService.getProviders(type).forEach(p -> all.putIfAbsent(p.getProviderId(), p));
+            tmdbService.getProviders(type).stream()
+                    .filter(p -> !isStore(p.getProviderName()))
+                    .forEach(p -> all.putIfAbsent(p.getProviderId(), p));
         }
         List<ProviderDto> list = all.values().stream()
                 .sorted(Comparator.comparing(
@@ -117,6 +147,16 @@ public class HomeController {
                 .rent(toProviders(it.getRent()))
                 .buy(toProviders(it.getBuy()))
                 .build());
+    }
+
+    // Negozi dove si noleggia o si compra il singolo titolo: non sono abbonamenti
+    private static final List<String> STORES = List.of(
+            "store", "google play", "amazon video", "rakuten", "chili", "microsoft", "youtube", "justwatch");
+
+    static boolean isStore(String name) {
+        if (name == null) return true;
+        String n = name.toLowerCase(java.util.Locale.ROOT);
+        return n.equals("apple tv") || STORES.stream().anyMatch(n::contains);
     }
 
     private List<ProviderDto> toProviders(List<TmdbNamedDto> list) {

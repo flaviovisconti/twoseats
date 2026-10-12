@@ -124,6 +124,11 @@ public class TmdbService {
     // Ricerca con filtri (generi, piattaforme, durata) per i round del Match, "Stasera" e la Home.
     // Solo titoli con un minimo di voti, per evitare risultati sconosciuti
     public List<TmdbMovieDto> discover(String mediaType, DiscoverFilters filters, int page) {
+        return results(discoverPage(mediaType, filters, page));
+    }
+
+    // Come discover, ma con il numero totale di pagine (serve per pescare a caso)
+    public TmdbSearchResponseDto discoverPage(String mediaType, DiscoverFilters filters, int page) {
         Map<String, Object> params = new LinkedHashMap<>();
         params.put("sort_by", "popularity.desc");
         params.put("vote_count.gte", filters.minVotes());
@@ -138,7 +143,12 @@ public class TmdbService {
         if (filters.maxRuntime() != null) params.put("with_runtime.lte", filters.maxRuntime());
         // Niente notiziari, reality, soap opera e talk show: non sono serie da scegliere per la serata
         if ("tv".equals(mediaType)) params.put("without_genres", EXCLUDED_TV_GENRES);
-        return results(getList("/discover/" + mediaType, params));
+        if (filters.minRating() != null) params.put("vote_average.gte", filters.minRating());
+        // Film: data di uscita; serie: data della prima puntata
+        String dateField = "tv".equals(mediaType) ? "first_air_date" : "primary_release_date";
+        if (filters.fromYear() != null) params.put(dateField + ".gte", filters.fromYear() + "-01-01");
+        if (filters.toYear() != null) params.put(dateField + ".lte", filters.toYear() + "-12-31");
+        return getList("/discover/" + mediaType, params);
     }
 
     // Come discover, ma con più generi alternativi ("28|35" = azione O commedia)
