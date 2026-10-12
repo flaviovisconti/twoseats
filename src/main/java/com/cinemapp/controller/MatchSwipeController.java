@@ -47,12 +47,14 @@ public class MatchSwipeController {
 
         // Se lo stesso film viene votato di nuovo (es. rientrando nella stanza)
         // aggiorno il voto invece di creare un doppione
+        int round = session.roundOrDefault();
         MatchSwipe swipe = matchSwipeRepository
-                .findBySessionIdAndUserIdAndTmdbId(session.getId(), user.getId(), request.getTmdbId())
+                .findVote(session.getId(), user.getId(), request.getTmdbId(), round)
                 .orElseGet(() -> MatchSwipe.builder()
                         .session(session)
                         .user(user)
                         .tmdbId(request.getTmdbId())
+                        .round(round)
                         .build());
         swipe.setIsLiked(request.getIsLiked());
 
@@ -107,10 +109,12 @@ public class MatchSwipeController {
                 ? matchSwipeRepository.findMutualLikes(
                         session.getId(),
                         session.getUser1().getId(),
-                        session.getUser2().getId())
+                        session.getUser2().getId(),
+                        session.roundOrDefault())
                 : List.of();
 
         return MatchStatusResponse.builder()
+                .round(session.roundOrDefault())
                 .bothFinished(bothFinished)
                 .matchedTmdbIds(matched)
                 .build();

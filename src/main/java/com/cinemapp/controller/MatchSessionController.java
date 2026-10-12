@@ -3,8 +3,14 @@ package com.cinemapp.controller;
 import com.cinemapp.dto.match.JoinRoomRequest;
 import com.cinemapp.dto.match.RoomRequest;
 import com.cinemapp.dto.match.RoomResponse;
-import com.cinemapp.dto.tmdb.TmdbMovieDto;
-import com.cinemapp.dto.tmdb.TmdbSearchResponseDto;
+import com.cinemapp.dto.match.MatchOptionsDto;
+import com.cinemapp.dto.match.RoundDto;
+import com.cinemapp.dto.media.GenreDto;
+import com.cinemapp.dto.media.MediaDto;
+import com.cinemapp.dto.media.ProviderDto;
+import com.cinemapp.service.MatchRoundService;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.RequestParam;
 import com.cinemapp.entity.MatchSession;
 import com.cinemapp.entity.User;
 import com.cinemapp.repository.MatchSessionRepository;
@@ -33,8 +39,9 @@ public class MatchSessionController {
     private final MatchSessionRepository matchSessionRepository;
     private final UserRepository userRepository;
     private final TmdbService tmdbService;
+    private final MatchRoundService matchRoundService;
 
-    private static final int ROUND_SIZE = 10;
+    private static final int MAX_PROVIDERS = 12;
     private static final int POPULAR_PAGES = 5;
     private static final String DIGITS = "0123456789";
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -42,26 +49,41 @@ public class MatchSessionController {
     @PostMapping("/api/match/create")
     public ResponseEntity<RoomResponse> createRoom(@RequestBody RoomRequest request, @RequestAttribute(AuthFilter.USER_ID) UUID me) {
         User user1 = findUser(me);
-
-        String roomCode = generateRoomCode();
+        boolean filtered = request.getGenreId() != null || request.getProviderId() != null;
 
         MatchSession session = MatchSession.builder()
                 .user1(user1)
                 .user2(null)
                 .status(MatchSession.MatchStatus.WAITING)
-                .roomCode(roomCode)
-                // Una delle prime pagine dei popolari, a caso: ogni stanza ha film diversi
-                .moviePage(RANDOM.nextInt(POPULAR_PAGES) + 1)
+                .roomCode(generateRoomCode())
+                .mediaType("tv".equals(request.getMediaType()) ? "tv" : "movie")
+                .source("watchlists".equals(request.getSource()) ? "watchlists" : "popular")
+                .genreId(request.getGenreId())
+                .providerId(request.getProviderId())
+                .currentRound(1)
+                // Senza filtri parto da una delle prime pagine a caso: ogni stanza ha titoli diversi.
+                // Con i filtri i risultati sono meno, quindi parto dalla prima
+                .moviePage(filtered ? 1 : RANDOM.nextInt(POPULAR_PAGES) + 1)
                 .build();
 
         matchSessionRepository.save(session);
+        return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(session));
+    }
 
-        RoomResponse response = RoomResponse.builder()
-                .roomCode(session.getRoomCode())
-                .status(session.getStatus().name())
-                .build();
-
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    // Generi e piattaforme tra cui scegliere creando la stanza
+    @GetMapping("/api/match/options")
+    public ResponseEntity<MatchOptionsDto> getOptions(@RequestParam(defaultValue = "movie") String type) {
+        String mediaType = "tv".equals(type) ? "tv" : "movie";
+        List<GenreDto> genres = tmdbService.getGenres(mediaType).stream()
+                .map(g -> new GenreDto(g.getId(), g.getName()))
+                .toList();
+        List<ProviderDto> providers = tmdbService.getProviders(mediaType).stream()
+                .sorted(java.util.Comparator.comparing(
+                        p -> p.getDisplayPriority() == null ? Integer.MAX_VALUE : p.getDisplayPriority()))
+                .limit(MAX_PROVIDERS)
+                .map(p -> new ProviderDto(p.getProviderId(), p.getProviderName(), p.getLogoPath()))
+                .toList();
+        return ResponseEntity.ok(new MatchOptionsDto(genres, providers));
     }
 
     @PostMapping("/api/match/join")
@@ -84,32 +106,66 @@ public class MatchSessionController {
             matchSessionRepository.save(session);
         }
 
-        RoomResponse response = RoomResponse.builder()
-                .roomCode(session.getRoomCode())
-                .status(session.getStatus().name())
-                .build();
-
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(toResponse(session));
     }
 
-    // I film del round: stessa lista, nello stesso ordine, per entrambi gli utenti
+    // I titoli del round attuale: stessa lista, nello stesso ordine, per entrambi.
+    // La prima richiesta la genera (con il lock sulla stanza), le successive la rileggono
     @GetMapping("/api/match/{roomCode}/movies")
-    public ResponseEntity<List<TmdbMovieDto>> getRoundMovies(@PathVariable String roomCode) {
-        MatchSession session = matchSessionRepository.findByRoomCode(roomCode)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Stanza non trovata"));
+    @Transactional
+    public ResponseEntity<RoundDto> getRoundMovies(@PathVariable String roomCode,
+                                                   @RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        MatchSession session = lockSession(roomCode);
+        requireMember(session, me);
 
-        int page = session.getMoviePage() != null ? session.getMoviePage() : 1;
-        TmdbSearchResponseDto popular = tmdbService.getPopularMovies(page);
-        if (popular == null || popular.getResults() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "TMDB non disponibile");
+        List<MediaDto> items = matchRoundService.getOrCreateRound(session);
+        matchSessionRepository.save(session);
+        return ResponseEntity.ok(new RoundDto(session.roundOrDefault(), session.mediaTypeOrDefault(), items));
+    }
+
+    // Nuovo round con titoli diversi. "fromRound" è il round appena finito: se l'altra
+    // persona ha già chiesto il nuovo round, non ne creo un terzo, si entra in quello
+    @PostMapping("/api/match/{roomCode}/next-round")
+    @Transactional
+    public ResponseEntity<RoundDto> nextRound(@PathVariable String roomCode,
+                                              @RequestParam int fromRound,
+                                              @RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        MatchSession session = lockSession(roomCode);
+        requireMember(session, me);
+
+        if (session.roundOrDefault() == fromRound) {
+            session.setCurrentRound(fromRound + 1);
+            session.setRoundItems(null);
+            session.setUser1Finished(false);
+            session.setUser2Finished(false);
+            session.setStatus(MatchSession.MatchStatus.ACTIVE);
         }
 
-        List<TmdbMovieDto> movies = popular.getResults().stream()
-                .filter(m -> m.getPosterPath() != null)
-                .limit(ROUND_SIZE)
-                .toList();
+        List<MediaDto> items = matchRoundService.getOrCreateRound(session);
+        matchSessionRepository.save(session);
+        return ResponseEntity.ok(new RoundDto(session.roundOrDefault(), session.mediaTypeOrDefault(), items));
+    }
 
-        return ResponseEntity.ok(movies);
+    private MatchSession lockSession(String roomCode) {
+        return matchSessionRepository.findByRoomCodeForUpdate(roomCode)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Stanza non trovata"));
+    }
+
+    private void requireMember(MatchSession session, UUID userId) {
+        boolean member = session.getUser1().getId().equals(userId)
+                || (session.getUser2() != null && session.getUser2().getId().equals(userId));
+        if (!member) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Non fai parte di questa stanza");
+        }
+    }
+
+    private RoomResponse toResponse(MatchSession session) {
+        return RoomResponse.builder()
+                .roomCode(session.getRoomCode())
+                .status(session.getStatus().name())
+                .mediaType(session.mediaTypeOrDefault())
+                .source("watchlists".equals(session.getSource()) ? "watchlists" : "popular")
+                .build();
     }
 
     private User findUser(java.util.UUID userId) {
@@ -120,7 +176,16 @@ public class MatchSessionController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Utente non trovato"));
     }
 
+    // Codice a 6 cifre non ancora usato da un'altra stanza
     private String generateRoomCode() {
+        for (int attempt = 0; attempt < 20; attempt++) {
+            String code = randomCode();
+            if (matchSessionRepository.findByRoomCode(code).isEmpty()) return code;
+        }
+        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Riprova tra un attimo");
+    }
+
+    private String randomCode() {
         StringBuilder sb = new StringBuilder(6);
         for (int i = 0; i < 6; i++) {
             sb.append(DIGITS.charAt(RANDOM.nextInt(DIGITS.length())));

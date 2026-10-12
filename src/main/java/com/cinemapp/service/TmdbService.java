@@ -1,6 +1,8 @@
 package com.cinemapp.service;
 
+import com.cinemapp.dto.tmdb.TmdbListDto;
 import com.cinemapp.dto.tmdb.TmdbMovieDto;
+import com.cinemapp.dto.tmdb.TmdbNamedDto;
 import com.cinemapp.dto.tmdb.TmdbSearchResponseDto;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -27,8 +29,13 @@ public class TmdbService {
     private final WebClient webClient;
     private final String apiKey;
     private final Map<String, CachedList> listCache = new ConcurrentHashMap<>();
+    // Generi, piattaforme e disponibilità: stessa durata di cache delle liste
+    private final Map<String, Cached<?>> otherCache = new ConcurrentHashMap<>();
 
     private record CachedList(Instant time, TmdbSearchResponseDto value) {
+    }
+
+    private record Cached<T>(Instant time, T value) {
     }
 
     // Abbiamo rimosso WebClient.Builder dai parametri e lo creiamo direttamente qui dentro!
@@ -113,7 +120,79 @@ public class TmdbService {
         return results(getList("/movie/upcoming", 1));
     }
 
+    // Ricerca con filtri (genere, piattaforma) per i round del Match e per i generi preferiti.
+    // Solo titoli con un minimo di voti, per evitare risultati sconosciuti
+    public List<TmdbMovieDto> discover(String mediaType, Integer genreId, Integer providerId, int page) {
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("sort_by", "popularity.desc");
+        params.put("vote_count.gte", 50);
+        params.put("page", page);
+        if (genreId != null) params.put("with_genres", genreId);
+        if (providerId != null) {
+            params.put("with_watch_providers", providerId);
+            params.put("watch_region", REGION);
+        }
+        return results(getList("/discover/" + mediaType, params));
+    }
+
+    // Come discover, ma con più generi alternativi ("28|35" = azione O commedia)
+    public List<TmdbMovieDto> discoverByGenres(String mediaType, String genreIds, int page) {
+        return results(getList("/discover/" + mediaType, Map.of(
+                "sort_by", "popularity.desc",
+                "vote_count.gte", 200,
+                "with_genres", genreIds,
+                "page", page)));
+    }
+
+    // Generi di TMDB in italiano: id -> nome
+    public List<TmdbNamedDto> getGenres(String mediaType) {
+        TmdbListDto list = cached("genres:" + mediaType,
+                () -> get("/genre/" + mediaType + "/list", Map.of(), TmdbListDto.class));
+        return list == null || list.getGenres() == null ? List.of() : list.getGenres();
+    }
+
+    // Le piattaforme di streaming disponibili in Italia, dalla più diffusa
+    public List<TmdbNamedDto> getProviders(String mediaType) {
+        TmdbListDto list = cached("providers:" + mediaType,
+                () -> get("/watch/providers/" + mediaType, Map.of("watch_region", REGION), TmdbListDto.class));
+        return list == null || list.getResults() == null ? List.of() : list.getResults();
+    }
+
+    // Dove si può vedere un titolo in Italia (dati JustWatch tramite TMDB)
+    public TmdbListDto.CountryProviders getWatchProviders(String mediaType, String tmdbId) {
+        TmdbListDto.ProvidersByCountry all = cached("watch:" + mediaType + ":" + tmdbId,
+                () -> get("/" + mediaType + "/" + tmdbId + "/watch/providers", Map.of(),
+                        TmdbListDto.ProvidersByCountry.class));
+        return all == null || all.getResults() == null ? null : all.getResults().get(REGION);
+    }
+
+    // Regista di un film (null se TMDB non lo indica)
+    public String getDirector(String movieId) {
+        try {
+            TmdbListDto credits = get("/movie/" + movieId + "/credits", Map.of(), TmdbListDto.class);
+            if (credits == null || credits.getCrew() == null) return null;
+            return credits.getCrew().stream()
+                    .filter(c -> "Director".equals(c.getJob()))
+                    .map(TmdbNamedDto::getName)
+                    .findFirst()
+                    .orElse(null);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     // ---------- Supporto ----------
+
+    @SuppressWarnings("unchecked")
+    private <T> T cached(String key, java.util.function.Supplier<T> loader) {
+        Cached<?> hit = otherCache.get(key);
+        if (hit != null && hit.time().plus(CACHE_TTL).isAfter(Instant.now())) {
+            return (T) hit.value();
+        }
+        T value = loader.get();
+        if (value != null) otherCache.put(key, new Cached<>(Instant.now(), value));
+        return value;
+    }
 
     private TmdbSearchResponseDto getList(String path, int page) {
         return getList(path, Map.of("page", page));

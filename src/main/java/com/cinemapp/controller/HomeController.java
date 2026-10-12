@@ -2,7 +2,11 @@ package com.cinemapp.controller;
 
 import com.cinemapp.dto.home.HomeSectionDto;
 import com.cinemapp.dto.media.MediaDto;
+import com.cinemapp.dto.media.ProviderDto;
+import com.cinemapp.dto.media.WatchProvidersDto;
+import com.cinemapp.dto.tmdb.TmdbListDto;
 import com.cinemapp.dto.tmdb.TmdbMovieDto;
+import com.cinemapp.dto.tmdb.TmdbNamedDto;
 import com.cinemapp.dto.tmdb.TmdbSearchResponseDto;
 import com.cinemapp.service.HomeService;
 import com.cinemapp.service.TmdbService;
@@ -59,6 +63,28 @@ public class HomeController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Titolo non trovato");
         }
         return ResponseEntity.ok(MediaDto.from(details, mediaType));
+    }
+
+    // Dove vederlo in Italia: abbonamento, noleggio, acquisto
+    @GetMapping("/api/media/{type}/{id}/providers")
+    public ResponseEntity<WatchProvidersDto> getProviders(@PathVariable String type, @PathVariable String id) {
+        TmdbListDto.CountryProviders it = tmdbService.getWatchProviders(normalizeType(type), id);
+        if (it == null) {
+            return ResponseEntity.ok(new WatchProvidersDto(null, List.of(), List.of(), List.of()));
+        }
+        return ResponseEntity.ok(WatchProvidersDto.builder()
+                .link(it.getLink())
+                .streaming(toProviders(it.getFlatrate()))
+                .rent(toProviders(it.getRent()))
+                .buy(toProviders(it.getBuy()))
+                .build());
+    }
+
+    private List<ProviderDto> toProviders(List<TmdbNamedDto> list) {
+        if (list == null) return List.of();
+        return list.stream()
+                .map(p -> new ProviderDto(p.getProviderId(), p.getProviderName(), p.getLogoPath()))
+                .toList();
     }
 
     private String normalizeFilter(String type) {

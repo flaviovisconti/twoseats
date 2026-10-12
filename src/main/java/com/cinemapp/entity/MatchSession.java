@@ -41,6 +41,38 @@ public class MatchSession {
     @Column(name = "movie_page")
     private Integer moviePage;
 
+    // Impostazioni scelte da chi crea la stanza
+    @Column(name = "media_type")
+    private String mediaType;      // "movie" (predefinito) o "tv"
+
+    @Column(name = "round_source")
+    private String source;         // "popular" (predefinito) o "watchlists"
+
+    @Column(name = "genre_id")
+    private Integer genreId;       // facoltativo
+
+    @Column(name = "provider_id")
+    private Integer providerId;    // facoltativo: piattaforma di streaming
+
+    // Round attuale e i suoi titoli, salvati in JSON: così entrambi vedono la stessa lista
+    @Column(name = "current_round")
+    private Integer currentRound;
+
+    @Column(name = "round_items", columnDefinition = "TEXT")
+    private String roundItems;
+
+    // Titoli già proposti nei round precedenti ("movie:123,movie:456"), per non ripeterli
+    @Column(name = "used_keys", columnDefinition = "TEXT")
+    private String usedKeys;
+
+    public String mediaTypeOrDefault() {
+        return "tv".equals(mediaType) ? "tv" : "movie";
+    }
+
+    public int roundOrDefault() {
+        return currentRound == null ? 1 : currentRound;
+    }
+
     @Column(name = "user1_finished")
     @Builder.Default
     private Boolean user1Finished = false;

@@ -39,4 +39,17 @@ public class TmdbMovieDto {
 
     @JsonProperty("genre_ids")
     private java.util.List<Integer> genreIds;
+
+    // Solo nella scheda completa (non nelle liste)
+    private java.util.List<TmdbNamedDto> genres;
+    private Integer runtime; // minuti, solo film
+
+    @JsonProperty("episode_run_time")
+    private java.util.List<Integer> episodeRunTime;
+
+    @JsonProperty("created_by")
+    private java.util.List<TmdbNamedDto> createdBy; // ideatori, solo serie TV
+
+    @JsonProperty("vote_count")
+    private Integer voteCount;
 }

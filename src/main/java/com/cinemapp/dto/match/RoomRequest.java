@@ -12,5 +12,9 @@ import java.util.UUID;
 @AllArgsConstructor
 @Builder
 public class RoomRequest {
-    private UUID userId;
+    private UUID userId;     // ignorato: vale l'utente del token
+    private String mediaType;  // "movie" o "tv"
+    private String source;     // "popular" o "watchlists"
+    private Integer genreId;
+    private Integer providerId;
 }

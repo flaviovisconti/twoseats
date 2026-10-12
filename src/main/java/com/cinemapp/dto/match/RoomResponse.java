@@ -12,4 +12,6 @@ import lombok.NoArgsConstructor;
 public class RoomResponse {
     private String roomCode;
     private String status;
+    private String mediaType; // "movie" o "tv"
+    private String source;    // "popular" o "watchlists"
 }

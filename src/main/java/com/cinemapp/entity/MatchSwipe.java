@@ -26,4 +26,8 @@ public class MatchSwipe {
     
     @Column(name = "is_liked", nullable = false)
     private Boolean isLiked;
+
+    // Round a cui appartiene il voto (null = primo round, per i voti salvati prima)
+    @Column(name = "round_number")
+    private Integer round;
 }

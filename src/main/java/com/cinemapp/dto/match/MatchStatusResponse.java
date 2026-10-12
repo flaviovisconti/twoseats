@@ -12,6 +12,7 @@ import java.util.List;
 @AllArgsConstructor
 @Builder
 public class MatchStatusResponse {
+    private Integer round;
     private Boolean bothFinished;
     private List<String> matchedTmdbIds; // vuota finché non hanno finito entrambi
 }
