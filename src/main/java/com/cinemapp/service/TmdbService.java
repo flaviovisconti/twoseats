@@ -21,6 +21,7 @@ public class TmdbService {
     // Titoli e trame in italiano quando TMDB li ha
     private static final String LANGUAGE = "it-IT";
     private static final String REGION = "IT";
+    private static final String EXCLUDED_TV_GENRES = "10763,10764,10766,10767";
 
     // Le liste (trending, popolari, consigliati...) cambiano lentamente:
     // le tengo in memoria per 30 minuti invece di richiederle a ogni apertura della Home
@@ -135,6 +136,8 @@ public class TmdbService {
         }
         // Per le serie TMDB filtra sulla durata degli episodi
         if (filters.maxRuntime() != null) params.put("with_runtime.lte", filters.maxRuntime());
+        // Niente notiziari, reality, soap opera e talk show: non sono serie da scegliere per la serata
+        if ("tv".equals(mediaType)) params.put("without_genres", EXCLUDED_TV_GENRES);
         return results(getList("/discover/" + mediaType, params));
     }
 
