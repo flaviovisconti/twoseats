@@ -7,7 +7,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 // Avviso per un utente: un'azione di un'altra persona (Mi piace, commento, nuovo follower)
-// oppure un avviso di Cinemapp (titolo arrivato su un abbonamento, nuova stagione, scelta del Match)
+// oppure un avviso di TwoSeats (titolo arrivato su un abbonamento, nuova stagione, scelta del Match)
 @Entity
 @Table(name = "notifications", indexes = @Index(columnList = "recipient_id, created_at"))
 @Data @NoArgsConstructor @AllArgsConstructor @Builder
@@ -23,7 +23,7 @@ public class Notification {
     @JoinColumn(name = "recipient_id", nullable = false)
     private User recipient;
 
-    // Chi ha fatto l'azione; null per gli avvisi di Cinemapp
+    // Chi ha fatto l'azione; null per gli avvisi di TwoSeats
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "actor_id")
     private User actor;

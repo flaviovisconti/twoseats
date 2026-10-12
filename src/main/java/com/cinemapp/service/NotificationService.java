@@ -43,7 +43,7 @@ public class NotificationService {
         pushUnreadCountAfterCommit(recipient.getId());
     }
 
-    // Avviso senza controllo sul destinatario: avvisi di Cinemapp (actor null) e scelte del Match,
+    // Avviso senza controllo sul destinatario: avvisi di TwoSeats (actor null) e scelte del Match,
     // che arrivano anche a chi ha scelto
     @Transactional
     public void notifySystem(User recipient, User actor, Notification.Type type, MovieLog log,

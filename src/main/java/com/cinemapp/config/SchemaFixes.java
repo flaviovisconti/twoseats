@@ -18,7 +18,7 @@ public class SchemaFixes implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        // Gli avvisi di Cinemapp non hanno un autore
+        // Gli avvisi di TwoSeats non hanno un autore
         execute("ALTER TABLE notifications ALTER COLUMN actor_id DROP NOT NULL");
         // Il vincolo creato con i primi tipi di notifica rifiuterebbe quelli nuovi
         execute("ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_type_check");

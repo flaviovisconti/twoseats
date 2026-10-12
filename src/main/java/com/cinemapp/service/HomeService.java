@@ -272,14 +272,14 @@ public class HomeService {
                 },
                 null, false, interleave(fresh));
 
-        // 5. Più visti su Cinemapp negli ultimi 30 giorni
+        // 5. Più visti su TwoSeats negli ultimi 30 giorni
         List<MediaDto> community = movieLogRepository
                 .findCommunityPicks(LocalDateTime.now().minusDays(30), PageRequest.of(0, SECTION_SIZE))
                 .stream()
                 .filter(p -> types.contains(p.mediaType()))
                 .map(this::toMedia)
                 .toList();
-        addSection(sections, shown, Set.of(), "community", "Più visti su Cinemapp",
+        addSection(sections, shown, Set.of(), "community", "Più visti su TwoSeats",
                 "Registrati dalla community nell'ultimo mese", false, community);
 
         // 6. I più amati di sempre

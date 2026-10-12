@@ -37,7 +37,7 @@ public interface MovieLogRepository extends JpaRepository<MovieLog, UUID> {
            "ORDER BY l.createdAt DESC NULLS LAST, l.watchDate DESC NULLS LAST")
     List<MovieLog> findByMedia(@Param("tmdbId") String tmdbId, @Param("mediaType") String mediaType);
 
-    // I titoli registrati più spesso dagli utenti di Cinemapp a partire da una data
+    // I titoli registrati più spesso dagli utenti di TwoSeats a partire da una data
     @Query("SELECT new com.cinemapp.dto.home.CommunityPick(l.tmdbId, COALESCE(l.mediaType, 'movie'), " +
            "MAX(l.movieTitle), MAX(l.posterPath), COUNT(l)) " +
            "FROM MovieLog l WHERE l.createdAt >= :since AND l.posterPath IS NOT NULL " +

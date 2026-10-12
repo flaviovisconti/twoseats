@@ -9,7 +9,7 @@ import java.util.List;
 
 // Da quali siti il browser può chiamare le API (CORS). Le app installate non sono toccate:
 // il CORS vale solo nei browser. Si cambia con cinemapp.cors.allowed-origins
-// (es. "https://cinemapp.it" quando ci sarà un dominio)
+// (es. "https://twoseats.it" quando ci sarà un dominio)
 @Component
 public class CorsSettings {
 
