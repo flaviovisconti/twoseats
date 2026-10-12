@@ -62,7 +62,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     return AuthLayout(
       title: "Cinemapp",
-      subtitle: "Il diario dei tuoi film e le serate da scegliere in due.",
+      subtitle: "Il diario dei tuoi film e le serate da scegliere insieme.",
       children: [
         TextField(
           controller: _emailController,

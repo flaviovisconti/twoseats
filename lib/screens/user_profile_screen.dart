@@ -15,7 +15,9 @@ import '../widgets/ui/poster_tile.dart';
 import '../widgets/ui/poster_tint.dart';
 import '../widgets/ui/skeleton.dart';
 import '../widgets/ui/star_rating.dart';
+import '../widgets/ui/subscription_picker.dart';
 import 'login_screen.dart';
+import 'year_recap_screen.dart';
 
 // Profilo di un utente: intestazione, statistiche e diario dei film visti.
 // Usato sia per il proprio profilo (tab "Profilo") sia aprendo un utente dal feed.
@@ -91,6 +93,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     if (confirmed != true || !mounted) return;
 
     NotificationService.stop();
+    UserService.subscriptions.value = null;
     await context.read<AuthProvider>().logout();
     if (!mounted) return;
     Navigator.pushReplacement(
@@ -105,6 +108,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       appBar: AppBar(
         title: Text(_isOwnProfile ? "Profilo" : (widget.initialUsername ?? "Profilo")),
         actions: [
+          if (_isOwnProfile)
+            IconButton(
+              icon: const Icon(Icons.subscriptions_outlined),
+              tooltip: "I tuoi abbonamenti",
+              onPressed: _openSubscriptions,
+            ),
           if (_isOwnProfile)
             IconButton(
               icon: const Icon(Icons.tune_rounded),
@@ -162,6 +171,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   builder: (context, tint) => _buildHeader(profile, tint),
                 ),
                 _buildWatchlist(profile),
+                if (profile.logCount > 0) _buildRecapEntry(profile),
                 if (profile.stats != null && profile.logCount > 0)
                   _buildStats(profile.stats!),
                 Padding(
@@ -180,6 +190,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                                 key: ValueKey(post.logId),
                                 post: post,
                                 openAuthorOnTap: false,
+                                onChanged: _refresh,
                               ),
                           ],
                         ),
@@ -263,6 +274,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           ),
           if (!_isOwnProfile) ...[
             const SizedBox(height: 16),
+            _buildCompatibility(profile),
             _buildFollowButton(profile),
           ],
           const SizedBox(height: 24),
@@ -338,6 +350,107 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     } finally {
       if (mounted) setState(() => _followBusy = false);
+    }
+  }
+
+  // ---------- Compatibilità ----------
+
+  // "Gusti compatibili al 78%" sul profilo di un'altra persona
+  Widget _buildCompatibility(UserProfile profile) {
+    final percent = profile.compatibility;
+    final String text;
+    if (percent != null) {
+      text = "Avete votato ${profile.commonTitles} titoli in comune.";
+    } else if (profile.commonTitles > 0) {
+      text = "Avete ${profile.commonTitles == 1 ? "un titolo votato" : "${profile.commonTitles} titoli votati"} "
+          "in comune: ne servono almeno 3 per la compatibilità.";
+    } else {
+      text = "Non avete ancora votato gli stessi titoli.";
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        children: [
+          if (percent != null) ...[
+            SizedBox(
+              width: 52,
+              height: 52,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  CircularProgressIndicator(
+                    value: percent / 100,
+                    strokeWidth: 4,
+                    backgroundColor: AppColors.surfaceHighest,
+                  ),
+                  Center(
+                    child: Text(
+                      "$percent%",
+                      style: AppText.display(14).copyWith(fontFeatures: AppText.tabular),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 14),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  percent == null ? "Compatibilità" : "Gusti compatibili al $percent%",
+                  style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 2),
+                Text(text, style: const TextStyle(color: AppColors.textMuted, fontSize: 13)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------- Riepilogo dell'anno ----------
+
+  Widget _buildRecapEntry(UserProfile profile) {
+    final year = DateTime.now().year;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+      child: OutlinedButton.icon(
+        onPressed: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => YearRecapScreen(userId: widget.userId, year: year),
+          ),
+        ),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(double.infinity, 52),
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+        ),
+        icon: const Icon(Icons.auto_awesome_outlined),
+        label: Text(_isOwnProfile ? "Il tuo $year al cinema" : "Il suo $year al cinema"),
+      ),
+    );
+  }
+
+  // ---------- Abbonamenti ----------
+
+  Future<void> _openSubscriptions() async {
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const SubscriptionsSheet(),
+    );
+    if (saved == true && mounted) {
+      // Gli abbonamenti cambiano le righe della Home
+      WatchlistService.changes.value++;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Abbonamenti salvati.")),
+      );
     }
   }
 

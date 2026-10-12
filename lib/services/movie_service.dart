@@ -3,7 +3,36 @@ import '../models/movie.dart';
 import '../models/watch_providers.dart';
 import 'api_client.dart';
 
+// Risultati di "Cosa guardo stasera?"
+class TonightResult {
+  final List<Movie> items;
+  final bool hasMore;
+
+  TonightResult(this.items, this.hasMore);
+}
+
 class MovieService {
+  // type: "movie", "tv" o "all"; mine: solo sui propri abbonamenti
+  Future<TonightResult> tonight({
+    required String type,
+    int? maxRuntime,
+    String? mood,
+    bool mine = false,
+    int page = 1,
+  }) async {
+    final data = await ApiClient.get("/tonight", query: {
+      "type": type,
+      if (maxRuntime != null) "maxRuntime": "$maxRuntime",
+      if (mood != null) "mood": mood,
+      "mine": "$mine",
+      "page": "$page",
+    }) as Map<String, dynamic>;
+    final items = (data["items"] as List<dynamic>? ?? [])
+        .map((m) => Movie.fromJson(m as Map<String, dynamic>))
+        .toList();
+    return TonightResult(items, data["hasMore"] as bool? ?? false);
+  }
+
   // Sezioni della Home. type: "all", "movie" o "tv"
   Future<List<HomeSection>> getHome(String type) async {
     final data = await ApiClient.get("/home", query: {"type": type}) as List;

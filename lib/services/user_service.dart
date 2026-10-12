@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import '../models/watch_providers.dart';
 import 'api_client.dart';
 
 class UserSummary {
@@ -14,23 +16,50 @@ class UserSummary {
       );
 }
 
-// genreIds: generi TMDB dei film. liked/disliked: chiavi "movie:27205" o "tv:1396"
+// genreIds: generi TMDB dei film. liked/disliked: chiavi "movie:27205" o "tv:1396".
+// providerIds: piattaforme a cui l'utente è abbonato
 class Preferences {
   final List<int> genreIds;
   final List<String> liked;
   final List<String> disliked;
+  final List<int> providerIds;
 
-  Preferences({required this.genreIds, required this.liked, required this.disliked});
+  Preferences({
+    required this.genreIds,
+    required this.liked,
+    required this.disliked,
+    this.providerIds = const [],
+  });
 
   factory Preferences.fromJson(Map<String, dynamic> json) => Preferences(
         genreIds: (json["genreIds"] as List<dynamic>? ?? []).map((g) => (g as num).toInt()).toList(),
         liked: (json["liked"] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
         disliked: (json["disliked"] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
+        providerIds: (json["providerIds"] as List<dynamic>? ?? []).map((p) => (p as num).toInt()).toList(),
       );
 }
 
 // Persone (ricerca, seguire) e preferenze dell'utente
 class UserService {
+  // I propri abbonamenti, per tutta l'app (evidenziati in "Dove vederlo", filtri di Stasera e Match).
+  // null finché non sono stati caricati
+  static final ValueNotifier<Set<int>?> subscriptions = ValueNotifier(null);
+
+  static Future<void> loadSubscriptions() async {
+    try {
+      final prefs = await UserService().getPreferences();
+      subscriptions.value = prefs.providerIds.toSet();
+    } catch (_) {
+      // Riprovo alla prossima apertura
+    }
+  }
+
+  // Le piattaforme di streaming in Italia tra cui scegliere i propri abbonamenti
+  Future<List<StreamingProvider>> getProviders() async {
+    final data = await ApiClient.get("/providers") as List;
+    return data.map((p) => StreamingProvider.fromJson(p as Map<String, dynamic>)).toList();
+  }
+
   Future<List<UserSummary>> search(String query) async {
     final data = await ApiClient.get("/users/search", query: {"query": query}) as List;
     return data.map((u) => UserSummary.fromJson(u as Map<String, dynamic>)).toList();
@@ -54,12 +83,16 @@ class UserService {
     List<int>? genreIds,
     List<String>? liked,
     List<String>? disliked,
+    List<int>? providerIds,
   }) async {
     final data = await ApiClient.put("/users/me/preferences", body: {
       "genreIds": genreIds,
       "liked": liked,
       "disliked": disliked,
+      "providerIds": providerIds,
     });
-    return Preferences.fromJson(data as Map<String, dynamic>);
+    final prefs = Preferences.fromJson(data as Map<String, dynamic>);
+    subscriptions.value = prefs.providerIds.toSet();
+    return prefs;
   }
 }

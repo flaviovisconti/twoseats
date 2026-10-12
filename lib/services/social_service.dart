@@ -1,6 +1,7 @@
 import '../models/feed_post.dart';
 import '../models/post_comment.dart';
 import '../models/user_profile.dart';
+import '../models/year_recap.dart';
 import 'api_client.dart';
 
 // Stato di un like restituito dal backend dopo aver messo/tolto "Mi piace"
@@ -48,6 +49,25 @@ class SocialService {
       "text": text,
       "hasSpoilers": hasSpoilers,
     });
+  }
+
+  // Modifica di una propria visione (es. il voto dopo il Match). I campi null restano com'erano
+  Future<void> updateLog(String logId, {double? rating, String? text, bool? hasSpoilers, bool? isRewatch}) async {
+    await ApiClient.put("/social/log/$logId", body: {
+      "rating": rating,
+      "text": text,
+      "hasSpoilers": hasSpoilers,
+      "isRewatch": isRewatch,
+    });
+  }
+
+  Future<void> deleteLog(String logId) async {
+    await ApiClient.delete("/social/log/$logId");
+  }
+
+  Future<YearRecap> getYearRecap(String userId, int year) async {
+    final data = await ApiClient.get("/social/users/$userId/recap", query: {"year": "$year"});
+    return YearRecap.fromJson(data as Map<String, dynamic>);
   }
 
   Future<LikeStatus> likePost(String logId) async {

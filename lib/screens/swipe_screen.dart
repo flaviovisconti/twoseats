@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:stomp_dart_client/stomp_dart_client.dart';
 import '../config/api_config.dart';
 import '../models/movie.dart';
+import '../providers/auth_provider.dart';
 import '../services/api_client.dart';
 import '../services/match_service.dart';
 import '../theme/app_theme.dart';
@@ -29,8 +31,12 @@ class _SwipeScreenState extends State<SwipeScreen> {
   late Future<MatchRound> _roundFuture;
   int _roundNumber = 1;
 
-  // Con le liste "Da vedere" il round nasce solo quando entrambi sono nella stanza
+  // Il round parte solo quando chi ha creato la stanza dà il via
   String? _waitingForPartner;
+
+  // Chi c'è e chi ha già finito di votare, aggiornato mentre si aspetta
+  RoomInfo? _room;
+  bool _closing = false;
 
   List<Movie>? _allMovies;
   List<Movie>? _currentMovies;
@@ -60,7 +66,7 @@ class _SwipeScreenState extends State<SwipeScreen> {
     _initStomp();
   }
 
-  // Chiede i titoli del round; se l'altra persona deve ancora entrare (409) riprova
+  // Chiede i titoli del round; se non si è ancora dato il via (409) riprova
   Future<MatchRound> _fetchRound() async {
     while (true) {
       try {
@@ -104,32 +110,45 @@ class _SwipeScreenState extends State<SwipeScreen> {
   }
 
   void _handleMatchResult(String body) {
-    final List<dynamic> ids = jsonDecode(body) as List<dynamic>;
-    _showResults(ids.map((e) => e.toString()).toList());
+    final status = MatchStatus.fromJson(jsonDecode(body) as Map<String, dynamic>);
+    // Il messaggio può riguardare un round precedente (es. una scelta arrivata in ritardo)
+    if (status.complete && status.round == _roundNumber) _showResults(status);
   }
 
   // Unico punto che apre i risultati: può arrivare dal WebSocket,
   // dalla risposta del "finish" o dal controllo periodico, ma si apre una volta sola
-  void _showResults(List<String> matchedIds) {
+  void _showResults(MatchStatus status) {
+    // Arriva anche a chi sta ancora votando, se chi ha creato la stanza chiude il round
     if (!mounted || _resultsShown) return;
     _resultsShown = true;
     _resultPolling?.cancel();
-
-    final matchedTmdbIds = matchedIds.toSet();
-    final matchedMovies = (_allMovies ?? [])
-        .where((m) => matchedTmdbIds.contains(m.id.toString()))
-        .toList();
 
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
         builder: (_) => ResultsScreen(
-          matchedMovies: matchedMovies,
+          status: status,
+          movies: _allMovies ?? [],
           roomCode: widget.roomCode,
-          round: _roundNumber,
         ),
       ),
     );
+  }
+
+  String? get _myId => context.read<AuthProvider>().user?["id"]?.toString();
+
+  // Chi ha creato la stanza può vedere i risultati senza aspettare chi non ha finito
+  Future<void> _closeRound() async {
+    setState(() => _closing = true);
+    try {
+      final status = await _matchService.closeRound(widget.roomCode);
+      if (status.complete) _showResults(status);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
+    } finally {
+      if (mounted) setState(() => _closing = false);
+    }
   }
 
   void _sendSwipe(Movie movie, bool isLiked) {
@@ -147,9 +166,9 @@ class _SwipeScreenState extends State<SwipeScreen> {
     try {
       await Future.wait(_pendingSwipes);
       final status = await _matchService.finishMatch(widget.roomCode);
-      if (status.bothFinished) {
-        // Il partner aveva già finito: i risultati sono già qui
-        _showResults(status.matchedTmdbIds);
+      if (status.complete) {
+        // Gli altri avevano già finito: i risultati sono già qui
+        _showResults(status);
         return;
       }
     } catch (e) {
@@ -160,14 +179,19 @@ class _SwipeScreenState extends State<SwipeScreen> {
 
   void _startPolling() {
     _resultPolling?.cancel();
-    _resultPolling = Timer.periodic(const Duration(seconds: 4), (_) async {
-      try {
-        final status = await _matchService.getResult(widget.roomCode);
-        if (status.bothFinished) _showResults(status.matchedTmdbIds);
-      } catch (_) {
-        // Riprovo al giro successivo
-      }
-    });
+    _pollOnce();
+    _resultPolling = Timer.periodic(const Duration(seconds: 4), (_) => _pollOnce());
+  }
+
+  Future<void> _pollOnce() async {
+    try {
+      final room = await _matchService.getRoom(widget.roomCode);
+      if (mounted) setState(() => _room = room);
+      final status = await _matchService.getResult(widget.roomCode);
+      if (status.complete) _showResults(status);
+    } catch (_) {
+      // Riprovo al giro successivo
+    }
   }
 
   void _handlePass(Movie movie) {
@@ -312,7 +336,7 @@ class _SwipeScreenState extends State<SwipeScreen> {
     );
   }
 
-  // Liste "Da vedere": la stanza aspetta che entri anche l'altra persona
+  // Prima del via: si aspetta chi ha creato la stanza
   Widget _buildWaitingPartner() {
     return Center(
       child: Padding(
@@ -321,10 +345,10 @@ class _SwipeScreenState extends State<SwipeScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text("Manca ancora qualcuno", style: AppText.display(28)),
+            Text("Si parte tra poco", style: AppText.display(28)),
             const SizedBox(height: 10),
             Text(
-              "Condividi il codice $_spacedCode. Il round partirà dalle liste Da vedere di entrambi appena entra l'altra persona.",
+              _waitingForPartner ?? "Aspettiamo che chi ha creato la stanza dia il via.",
               style: const TextStyle(color: AppColors.textMuted, fontSize: 16, height: 1.45),
             ),
             const SizedBox(height: 28),
@@ -338,9 +362,15 @@ class _SwipeScreenState extends State<SwipeScreen> {
     );
   }
 
+  // Fine del proprio round: chi manca ancora, e per chi ha creato la stanza "Vedi i risultati ora"
   Widget _buildWaiting() {
+    final members = _room?.members ?? [];
+    final done = members.where((m) => m.finished).length;
+    final missing = members.where((m) => !m.finished).map((m) => m.username).toList();
+    final isHost = _room != null && _room!.hostId == _myId;
+
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -348,19 +378,38 @@ class _SwipeScreenState extends State<SwipeScreen> {
           children: [
             Text("Hai finito il tuo round", style: AppText.display(28)),
             const SizedBox(height: 10),
-            const Text(
-              "Aspettiamo le scelte dell'altra persona. I film in comune compariranno da soli.",
-              style: TextStyle(
-                color: AppColors.textMuted,
-                fontSize: 16,
-                height: 1.45,
-              ),
+            Text(
+              members.isEmpty
+                  ? "Aspettiamo le scelte degli altri. I titoli in comune compariranno da soli."
+                  : "Hanno finito in $done su ${members.length}. "
+                      "${missing.isEmpty ? "" : "Mancano: ${missing.join(", ")}. "}"
+                      "I risultati compariranno da soli.",
+              style: const TextStyle(color: AppColors.textMuted, fontSize: 16, height: 1.45),
             ),
             const SizedBox(height: 28),
             ClipRRect(
               borderRadius: BorderRadius.circular(4),
-              child: const LinearProgressIndicator(minHeight: 4),
+              child: LinearProgressIndicator(
+                minHeight: 4,
+                value: members.isEmpty ? null : done / members.length,
+              ),
             ),
+            if (isHost && done >= 2 && missing.isNotEmpty) ...[
+              const SizedBox(height: 28),
+              SizedBox(
+                width: double.infinity,
+                child: LoadingFilledButton(
+                  label: "Vedi i risultati senza aspettare",
+                  isLoading: _closing,
+                  onPressed: _closeRound,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                "Contano i voti di chi ha già finito.",
+                style: TextStyle(color: AppColors.textFaint, fontSize: 13),
+              ),
+            ],
           ],
         ),
       ),

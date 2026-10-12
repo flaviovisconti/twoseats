@@ -16,6 +16,7 @@ class FeedPost {
   final int commentCount;
   final bool likedByMe;
   final bool byFollowed; // l'autore è qualcuno che segui
+  final List<String> watchedWith; // scelto nel Match insieme a queste persone
 
   FeedPost({
     required this.logId,
@@ -35,7 +36,11 @@ class FeedPost {
     required this.commentCount,
     required this.likedByMe,
     this.byFollowed = false,
+    this.watchedWith = const [],
   });
+
+  // Visione scelta nel Match e non ancora votata
+  bool get isUnrated => rating <= 0;
 
   factory FeedPost.fromJson(Map<String, dynamic> json) {
     return FeedPost(
@@ -56,6 +61,7 @@ class FeedPost {
       commentCount: (json["commentCount"] as num?)?.toInt() ?? 0,
       likedByMe: json["likedByMe"] as bool? ?? false,
       byFollowed: json["byFollowed"] as bool? ?? false,
+      watchedWith: (json["watchedWith"] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
     );
   }
 }

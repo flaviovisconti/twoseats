@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../config/moods.dart';
 import '../services/match_service.dart';
 import '../models/watch_providers.dart';
+import '../services/user_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui/auth_layout.dart';
 import '../widgets/ui/common.dart';
-import 'swipe_screen.dart';
+import '../widgets/ui/subscription_picker.dart';
+import 'match_lobby_screen.dart';
 
 class MatchScreen extends StatefulWidget {
   const MatchScreen({super.key});
@@ -27,6 +30,9 @@ class _MatchScreenState extends State<MatchScreen> {
   String _source = "popular";
   int? _genreId;
   int? _providerId;
+  String? _mood;
+  int? _maxRuntime;
+  bool _ourServices = false;
   final Map<String, Future<MatchOptions>> _options = {};
 
   Future<MatchOptions> _optionsFor(String type) =>
@@ -44,10 +50,18 @@ class _MatchScreenState extends State<MatchScreen> {
         mediaType: _mediaType,
         source: _source,
         genreId: popular ? _genreId : null,
-        providerId: popular ? _providerId : null,
+        providerId: popular && !_ourServices ? _providerId : null,
+        mood: popular && _genreId == null ? _mood : null,
+        maxRuntime: _maxRuntime,
+        ourServices: popular && _ourServices,
       );
       if (!mounted) return;
-      _showRoomCreatedDialog(room.roomCode);
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => MatchLobbyScreen(roomCode: room.roomCode, initialRoom: room),
+        ),
+      );
     } catch (e) {
       setState(() {
         _errorMessage = friendlyError(e);
@@ -61,80 +75,6 @@ class _MatchScreenState extends State<MatchScreen> {
     }
   }
 
-  void _showRoomCreatedDialog(String roomCode) {
-    showModalBottomSheet(
-      context: context,
-      isDismissible: false,
-      enableDrag: false,
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text("La stanza è pronta", style: AppText.display(26)),
-                const SizedBox(height: 6),
-                const Text(
-                  "Manda questo codice a chi guarda il film con te.",
-                  style: TextStyle(color: AppColors.textMuted, fontSize: 15),
-                ),
-                const SizedBox(height: 24),
-                Row(
-                  children: [
-                    Expanded(
-                      child: SelectableText(
-                        _spacedCode(roomCode),
-                        style: AppText.display(44).copyWith(
-                          color: AppColors.accent,
-                          fontFeatures: AppText.tabular,
-                          letterSpacing: 2,
-                        ),
-                      ),
-                    ),
-                    IconButton.outlined(
-                      tooltip: "Copia codice",
-                      icon: const Icon(Icons.copy_rounded),
-                      onPressed: () {
-                        Clipboard.setData(ClipboardData(text: roomCode));
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text("Codice copiato.")),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 28),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: () {
-                      Navigator.pop(sheetContext);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => SwipeScreen(roomCode: roomCode),
-                        ),
-                      );
-                    },
-                    child: const Text("Entra nella stanza"),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  // "482913" -> "482 913", più facile da leggere ad alta voce
-  String _spacedCode(String code) {
-    if (code.length != 6) return code;
-    return "${code.substring(0, 3)} ${code.substring(3)}";
-  }
-
   Future<void> _joinRoom() async {
     final roomCode = _roomCodeController.text.trim();
     if (roomCode.isEmpty) return;
@@ -145,18 +85,7 @@ class _MatchScreenState extends State<MatchScreen> {
     });
 
     try {
-      await _matchService.joinRoom(roomCode);
-      if (!mounted) return;
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => SwipeScreen(roomCode: roomCode),
-        ),
-      );
-    } catch (e) {
-      setState(() {
-        _errorMessage = friendlyError(e);
-      });
+      await openRoom(context, roomCode);
     } finally {
       if (mounted) {
         setState(() {
@@ -187,7 +116,7 @@ class _MatchScreenState extends State<MatchScreen> {
               Text("Serata cinema", style: AppText.display(36)),
               const SizedBox(height: 10),
               const Text(
-                "Scorrete dieci titoli a testa. Alla fine vedete solo quelli che piacciono a entrambi.",
+                "Da 2 a 8 persone: scorrete gli stessi dieci titoli e alla fine vedete quelli che piacciono a tutti, e quelli che piacciono alla maggioranza.",
                 style: TextStyle(
                   color: AppColors.textMuted,
                   fontSize: 16,
@@ -280,9 +209,10 @@ class _MatchScreenState extends State<MatchScreen> {
           showSelectedIcon: false,
           onSelectionChanged: (value) => setState(() {
             _mediaType = value.first;
-            // Generi e piattaforme cambiano tra film e serie
+            // Generi, piattaforme e durate cambiano tra film e serie
             _genreId = null;
             _providerId = null;
+            _maxRuntime = null;
           }),
           style: SegmentedButton.styleFrom(
             selectedBackgroundColor: AppColors.accent,
@@ -304,11 +234,34 @@ class _MatchScreenState extends State<MatchScreen> {
           selected: _source == "watchlists",
           icon: Icons.bookmarks_outlined,
           title: "Le vostre liste Da vedere",
-          subtitle: "Prima i titoli che volete vedere tutti e due",
+          subtitle: "Prima i titoli che compaiono in più liste",
           onTap: () => setState(() => _source = "watchlists"),
         ),
+        const SizedBox(height: 24),
+        _label(_mediaType == "tv" ? "Quanto durano gli episodi?" : "Quanto tempo avete?"),
+        _chipRow([
+          for (final t in _mediaType == "tv" ? episodeTimes : movieTimes)
+            _choice(t.label, _maxRuntime == t.minutes, () => setState(() => _maxRuntime = t.minutes)),
+        ]),
         if (_source == "popular") ...[
           const SizedBox(height: 24),
+          _label("Che serata è?"),
+          _chipRow([
+            _choice("Qualsiasi", _mood == null && _genreId == null,
+                () => setState(() {
+                      _mood = null;
+                      _genreId = null;
+                    })),
+            for (final m in appMoods)
+              _choice(m.label, _mood == m.key && _genreId == null,
+                  () => setState(() {
+                        _mood = m.key;
+                        _genreId = null;
+                      })),
+          ]),
+          const SizedBox(height: 16),
+          _buildOurServices(),
+          const SizedBox(height: 20),
           FutureBuilder<MatchOptions>(
             future: _optionsFor(_mediaType),
             builder: (context, snapshot) {
@@ -324,25 +277,63 @@ class _MatchScreenState extends State<MatchScreen> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _label("Genere"),
+                  _label("Oppure un genere preciso"),
                   _chipRow([
                     _choice("Qualsiasi", _genreId == null, () => setState(() => _genreId = null)),
                     for (final g in options.genres)
                       _choice(g.name, _genreId == g.id, () => setState(() => _genreId = g.id)),
                   ]),
-                  const SizedBox(height: 20),
-                  _label("Piattaforma"),
-                  _chipRow([
-                    _choice("Tutte", _providerId == null, () => setState(() => _providerId = null)),
-                    for (final p in options.providers)
-                      _providerChip(p),
-                  ]),
+                  if (!_ourServices) ...[
+                    const SizedBox(height: 20),
+                    _label("Piattaforma"),
+                    _chipRow([
+                      _choice("Tutte", _providerId == null, () => setState(() => _providerId = null)),
+                      for (final p in options.providers)
+                        _providerChip(p),
+                    ]),
+                  ],
                 ],
               );
             },
           ),
         ],
       ],
+    );
+  }
+
+  // Solo titoli sugli abbonamenti di chi è nella stanza
+  Widget _buildOurServices() {
+    return ValueListenableBuilder<Set<int>?>(
+      valueListenable: UserService.subscriptions,
+      builder: (context, subs, _) {
+        return Material(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          child: SwitchListTile(
+            value: _ourServices,
+            onChanged: (value) async {
+              if (value && (subs ?? {}).isEmpty) {
+                final saved = await showModalBottomSheet<bool>(
+                  context: context,
+                  isScrollControlled: true,
+                  builder: (_) => const SubscriptionsSheet(),
+                );
+                if (saved != true) return;
+              }
+              setState(() {
+                _ourServices = value;
+                if (value) _providerId = null;
+              });
+            },
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.card)),
+            title: const Text("Sui vostri abbonamenti"),
+            subtitle: const Text(
+              "Le piattaforme che avete tutti; se non ce ne sono in comune, quelle di almeno uno di voi",
+              style: TextStyle(color: AppColors.textFaint, fontSize: 13),
+            ),
+          ),
+        );
+      },
     );
   }
 

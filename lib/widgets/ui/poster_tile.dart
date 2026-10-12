@@ -26,8 +26,9 @@ class PosterTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final meta = [if (showType) movie.typeLabel, if (movie.year.isNotEmpty) movie.year]
-        .join(" · ");
+    // La nota (es. "Su Netflix", "S2 · E5") vale più di tipo e anno
+    final meta = movie.note ??
+        [if (showType) movie.typeLabel, if (movie.year.isNotEmpty) movie.year].join(" · ");
 
     return Pressable(
       onTap: () async {
@@ -64,9 +65,10 @@ class PosterTile extends StatelessWidget {
                 meta,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.textFaint,
+                style: TextStyle(
+                  color: movie.note != null ? AppColors.accent : AppColors.textFaint,
                   fontSize: 12,
+                  fontWeight: movie.note != null ? FontWeight.w600 : FontWeight.w400,
                   fontFeatures: AppText.tabular,
                 ),
               ),

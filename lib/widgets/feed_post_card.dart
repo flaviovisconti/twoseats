@@ -11,6 +11,9 @@ import '../services/social_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/time_ago.dart';
 import 'comments_bottom_sheet.dart';
+import 'review_bottom_sheet.dart';
+import 'share/review_share_card.dart';
+import 'share/share_preview_screen.dart';
 import 'ui/common.dart';
 import 'ui/poster_image.dart';
 import 'ui/poster_tint.dart';
@@ -26,11 +29,15 @@ class FeedPostCard extends StatefulWidget {
   // Nella scheda del film il film è già in pagina: si mostra solo il voto
   final bool showMovie;
 
+  // Chiamato dopo aver modificato o eliminato la propria visione: chi mostra la card ricarica
+  final VoidCallback? onChanged;
+
   const FeedPostCard({
     super.key,
     required this.post,
     this.openAuthorOnTap = true,
     this.showMovie = true,
+    this.onChanged,
   });
 
   @override
@@ -134,6 +141,70 @@ class _FeedPostCardState extends State<FeedPostCard> {
         const SnackBar(content: Text("Impossibile aprire la scheda del film.")),
       );
     }
+  }
+
+  bool get _isMine {
+    final myId = context.read<AuthProvider>().user?["id"]?.toString();
+    return myId != null && myId == widget.post.userId;
+  }
+
+  // Voto, recensione e spoiler della propria visione
+  Future<void> _editLog() async {
+    final post = widget.post;
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => ReviewBottomSheet(
+        tmdbId: post.tmdbId,
+        mediaType: post.mediaType,
+        movieTitle: post.movieTitle ?? "",
+        logId: post.logId,
+        initialRating: post.rating,
+        initialText: post.reviewText,
+        initialSpoilers: post.hasSpoilers == true,
+        initialRewatch: post.isRewatch,
+      ),
+    );
+    if (saved == true) widget.onChanged?.call();
+  }
+
+  Future<void> _deleteLog() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("Togliere dal diario?"),
+        content: const Text("Spariscono anche recensione, Mi piace e commenti."),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text("Annulla")),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text("Togli", style: TextStyle(color: AppColors.error)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await _socialService.deleteLog(widget.post.logId);
+      widget.onChanged?.call();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
+    }
+  }
+
+  void _shareAsImage() {
+    final post = widget.post;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SharePreviewScreen(
+          card: ReviewShareCard(post: post),
+          fileName: "cinemapp-${post.tmdbId}.png",
+          shareText: "${post.movieTitle ?? ""} su Cinemapp",
+        ),
+      ),
+    );
   }
 
   void _openAuthor() {
@@ -257,8 +328,76 @@ class _FeedPostCardState extends State<FeedPostCard> {
       ],
     );
 
-    if (!widget.openAuthorOnTap) return header;
-    return Pressable(onTap: _openAuthor, child: header);
+    final tappable = widget.openAuthorOnTap ? Pressable(onTap: _openAuthor, child: header) : header;
+    if (!_isMine) return tappable;
+
+    return Row(
+      children: [
+        Expanded(child: tappable),
+        PopupMenuButton<String>(
+          tooltip: "Altre azioni",
+          icon: const Icon(Icons.more_horiz_rounded, color: AppColors.textMuted),
+          onSelected: (value) {
+            switch (value) {
+              case "edit":
+                _editLog();
+              case "share":
+                _shareAsImage();
+              case "delete":
+                _deleteLog();
+            }
+          },
+          itemBuilder: (_) => [
+            PopupMenuItem(
+              value: "edit",
+              child: Text(widget.post.isUnrated ? "Dai un voto" : "Modifica voto e recensione"),
+            ),
+            if (!widget.post.isUnrated)
+              const PopupMenuItem(value: "share", child: Text("Condividi come immagine")),
+            const PopupMenuItem(value: "delete", child: Text("Togli dal diario")),
+          ],
+        ),
+      ],
+    );
+  }
+
+  // Voto, oppure (visione scelta nel Match e non votata) un invito a votarla
+  Widget _buildStars(FeedPost post) {
+    if (!post.isUnrated) return StarRating(rating: post.rating, size: 16);
+    if (!_isMine) {
+      return const Text("Non ancora votato", style: TextStyle(color: AppColors.textFaint, fontSize: 13));
+    }
+    return TextButton.icon(
+      onPressed: _editLog,
+      style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 32)),
+      icon: const Icon(Icons.star_outline_rounded, size: 18),
+      label: const Text("Dai un voto"),
+    );
+  }
+
+  // "Scelto nel Match con anna e bruno"
+  Widget _buildWatchedWith(FeedPost post) {
+    if (post.watchedWith.isEmpty) return const SizedBox.shrink();
+    final names = post.watchedWith;
+    final people = names.length == 1
+        ? names.first
+        : "${names.sublist(0, names.length - 1).join(", ")} e ${names.last}";
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        children: [
+          const Icon(Icons.groups_2_outlined, size: 14, color: AppColors.textFaint),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              "Scelto nel Match con $people",
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: AppColors.textFaint, fontSize: 12),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildMovieRow(FeedPost post, Color? tint) {
@@ -300,7 +439,7 @@ class _FeedPostCardState extends State<FeedPostCard> {
                   style: AppText.display(20),
                 ),
                 const SizedBox(height: 8),
-                StarRating(rating: post.rating, size: 16),
+                _buildStars(post),
                 const SizedBox(height: 10),
                 Row(
                   children: [
@@ -325,6 +464,7 @@ class _FeedPostCardState extends State<FeedPostCard> {
                     ),
                   ],
                 ),
+                _buildWatchedWith(post),
               ],
             ),
           ),
@@ -336,7 +476,7 @@ class _FeedPostCardState extends State<FeedPostCard> {
   Widget _buildRatingOnly(FeedPost post) {
     return Row(
       children: [
-        StarRating(rating: post.rating, size: 16),
+        _buildStars(post),
         const SizedBox(width: 10),
         if (post.isRewatch)
           const Row(

@@ -11,11 +11,23 @@ class ReviewBottomSheet extends StatefulWidget {
   final String mediaType;
   final String movieTitle;
 
+  // Modifica di una visione già nel diario (es. scelta nel Match e da votare)
+  final String? logId;
+  final double initialRating;
+  final String? initialText;
+  final bool initialSpoilers;
+  final bool initialRewatch;
+
   const ReviewBottomSheet({
     super.key,
     required this.tmdbId,
     required this.mediaType,
     required this.movieTitle,
+    this.logId,
+    this.initialRating = 0,
+    this.initialText,
+    this.initialSpoilers = false,
+    this.initialRewatch = false,
   });
 
   @override
@@ -24,12 +36,15 @@ class ReviewBottomSheet extends StatefulWidget {
 
 class _ReviewBottomSheetState extends State<ReviewBottomSheet> {
   final SocialService _socialService = SocialService();
-  final TextEditingController _reviewController = TextEditingController();
+  late final TextEditingController _reviewController =
+      TextEditingController(text: widget.initialText ?? "");
 
-  double _rating = 0;
-  bool _isRewatch = false;
-  bool _hasSpoilers = false;
+  late double _rating = widget.initialRating;
+  late bool _isRewatch = widget.initialRewatch;
+  late bool _hasSpoilers = widget.initialSpoilers;
   bool _isPublishing = false;
+
+  bool get _editing => widget.logId != null;
 
   Future<void> _publish() async {
     final user = context.read<AuthProvider>().user;
@@ -41,20 +56,30 @@ class _ReviewBottomSheetState extends State<ReviewBottomSheet> {
     });
 
     try {
-      await _socialService.createLogPost(
-        widget.tmdbId,
-        widget.mediaType,
-        _rating,
-        _reviewController.text.trim(),
-        _isRewatch,
-        _hasSpoilers,
-      );
+      if (_editing) {
+        await _socialService.updateLog(
+          widget.logId!,
+          rating: _rating,
+          text: _reviewController.text.trim(),
+          hasSpoilers: _hasSpoilers,
+          isRewatch: _isRewatch,
+        );
+      } else {
+        await _socialService.createLogPost(
+          widget.tmdbId,
+          widget.mediaType,
+          _rating,
+          _reviewController.text.trim(),
+          _isRewatch,
+          _hasSpoilers,
+        );
+      }
       if (mounted) {
         final messenger = ScaffoldMessenger.of(context);
-        // true: la scheda del film ricarica le recensioni
+        // true: chi ha aperto il foglio ricarica recensioni o diario
         Navigator.pop(context, true);
         messenger.showSnackBar(
-          const SnackBar(content: Text("Visione registrata nel tuo diario.")),
+          SnackBar(content: Text(_editing ? "Visione aggiornata." : "Visione registrata nel tuo diario.")),
         );
       }
     } catch (e) {
@@ -164,7 +189,7 @@ class _ReviewBottomSheetState extends State<ReviewBottomSheet> {
               SizedBox(
                 width: double.infinity,
                 child: LoadingFilledButton(
-                  label: "Pubblica",
+                  label: _editing ? "Salva" : "Pubblica",
                   isLoading: _isPublishing,
                   onPressed: _rating == 0 ? null : _publish,
                 ),

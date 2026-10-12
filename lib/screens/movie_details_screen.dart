@@ -7,6 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../providers/auth_provider.dart';
 import '../services/movie_service.dart';
 import '../services/social_service.dart';
+import '../services/user_service.dart';
+import '../widgets/series_progress_card.dart';
 import '../services/watchlist_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/feed_post_card.dart';
@@ -212,6 +214,7 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
                       ),
                     ),
                     const SizedBox(height: 32),
+                    if (movie.isTv) SeriesProgressCard(tmdbId: movie.id),
                     _buildProviders(),
                     const SizedBox(height: 36),
                     _buildReviews(),
@@ -288,8 +291,12 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                [movie.typeLabel, if (movie.year.isNotEmpty) movie.year]
-                    .join(" · "),
+                [
+                  movie.typeLabel,
+                  if (movie.year.isNotEmpty) movie.year,
+                  if (movie.runtime != null && movie.runtime! > 0)
+                    movie.isTv ? "episodi da ${movie.runtime} min" : _duration(movie.runtime!),
+                ].join(" · "),
                 style: const TextStyle(
                   color: AppColors.textMuted,
                   fontWeight: FontWeight.w600,
@@ -323,6 +330,12 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
     );
   }
 
+  static String _duration(int minutes) {
+    if (minutes < 60) return "$minutes min";
+    final m = minutes % 60;
+    return m == 0 ? "${minutes ~/ 60} h" : "${minutes ~/ 60} h $m min";
+  }
+
   // Dove vederlo in Italia: abbonamento, noleggio, acquisto (dati JustWatch)
   Widget _buildProviders() {
     return FutureBuilder<WatchProviders>(
@@ -343,6 +356,7 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
                 style: TextStyle(color: AppColors.textMuted),
               )
             else ...[
+              _buildIncluded(providers),
               _providerRow("In abbonamento", providers.streaming),
               _providerRow("A noleggio", providers.rent),
               _providerRow("In acquisto", providers.buy),
@@ -368,6 +382,37 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
               ],
             ),
           ],
+        );
+      },
+    );
+  }
+
+  // "Incluso nel tuo abbonamento a Netflix": la risposta che conta di più, in evidenza
+  Widget _buildIncluded(WatchProviders providers) {
+    return ValueListenableBuilder<Set<int>?>(
+      valueListenable: UserService.subscriptions,
+      builder: (context, subs, _) {
+        final mine = providers.streaming.where((p) => (subs ?? {}).contains(p.id)).toList();
+        if (mine.isEmpty) return const SizedBox.shrink();
+        return Container(
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: AppColors.accent.withOpacity(0.12),
+            borderRadius: BorderRadius.circular(AppRadius.field),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.check_circle_rounded, color: AppColors.accent, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  "Incluso nel tuo abbonamento a ${mine.map((p) => p.name).join(" e ")}",
+                  style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
         );
       },
     );
@@ -483,6 +528,7 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
                   key: ValueKey(post.logId),
                   post: post,
                   showMovie: false,
+                  onChanged: () => setState(() => _reviewsFuture = _loadReviews()),
                 ),
           ],
         );

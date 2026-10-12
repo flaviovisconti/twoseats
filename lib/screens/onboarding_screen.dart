@@ -7,6 +7,7 @@ import '../widgets/ui/common.dart';
 import '../services/movie_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui/poster_image.dart';
+import '../widgets/ui/subscription_picker.dart';
 import 'main_screen.dart';
 
 class OnboardingScreen extends StatefulWidget {
@@ -21,6 +22,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   int _currentStep = 0;
 
   final Set<int> _selectedGenres = {};
+  Set<int> _subscriptions = {};
 
   final TextEditingController _searchController = TextEditingController();
   final MovieService _movieService = MovieService();
@@ -56,7 +58,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       duration: const Duration(milliseconds: 300),
       curve: Curves.easeInOut,
     );
-    setState(() => _currentStep = 1);
+    setState(() => _currentStep++);
   }
 
   // Salva generi e titoli scelti: servono ai consigli finché ci sono pochi voti.
@@ -66,6 +68,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     try {
       await UserService().savePreferences(
         genreIds: _selectedGenres.toList(),
+        providerIds: _subscriptions.toList(),
         liked: _ratings.entries.where((e) => e.value == true).map((e) => e.key).toList(),
         disliked: _ratings.entries.where((e) => e.value == false).map((e) => e.key).toList(),
       );
@@ -100,9 +103,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   _buildStepBar(0),
                   const SizedBox(width: 6),
                   _buildStepBar(1),
+                  const SizedBox(width: 6),
+                  _buildStepBar(2),
                   const SizedBox(width: 12),
                   Text(
-                    "${_currentStep + 1} di 2",
+                    "${_currentStep + 1} di 3",
                     style: const TextStyle(
                       color: AppColors.textMuted,
                       fontWeight: FontWeight.w600,
@@ -118,6 +123,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 physics: const NeverScrollableScrollPhysics(),
                 children: [
                   _buildGenreStep(),
+                  _buildSubscriptionStep(),
                   _buildRatingStep(),
                 ],
               ),
@@ -195,6 +201,43 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             child: FilledButton(
               onPressed: _selectedGenres.isNotEmpty ? _nextStep : null,
               child: const Text("Continua"),
+            ),
+          ),
+          const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSubscriptionStep() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(height: 28),
+          Text("Dove guardi?", style: AppText.display(32)),
+          const SizedBox(height: 8),
+          const Text(
+            "Tocca le piattaforme a cui sei abbonato: ti mostriamo prima quello che puoi "
+            "guardare senza pagare altro.",
+            style: TextStyle(color: AppColors.textMuted, fontSize: 16, height: 1.4),
+          ),
+          const SizedBox(height: 24),
+          Expanded(
+            child: SingleChildScrollView(
+              child: SubscriptionPicker(
+                selected: _subscriptions,
+                onChanged: (next) => setState(() => _subscriptions = next),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: _nextStep,
+              child: Text(_subscriptions.isEmpty ? "Salta" : "Continua"),
             ),
           ),
           const SizedBox(height: 24),

@@ -8,6 +8,8 @@ class Movie {
   final String posterPath;
   final String releaseDate;
   final double voteAverage;
+  final int? runtime; // minuti (per le serie, di un episodio); solo nella scheda completa
+  final String? note; // riga in più sotto il titolo, es. "Su Netflix" o "S2 · E5"
 
   Movie({
     required this.id,
@@ -17,6 +19,8 @@ class Movie {
     required this.posterPath,
     required this.releaseDate,
     required this.voteAverage,
+    this.runtime,
+    this.note,
   });
 
   bool get isTv => mediaType == "tv";
@@ -43,6 +47,8 @@ class Movie {
           '',
       voteAverage: ((json['vote_average'] ?? json['voteAverage'] ?? 0) as num)
           .toDouble(),
+      runtime: (json['runtime'] as num?)?.toInt(),
+      note: json['note'] as String?,
     );
   }
 }

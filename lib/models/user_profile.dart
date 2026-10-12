@@ -66,6 +66,8 @@ class UserProfile {
   final int following;
   final bool followedByMe;
   final ProfileStats? stats;
+  final int? compatibility; // % di gusti in comune con chi guarda il profilo
+  final int commonTitles;
 
   UserProfile({
     required this.userId,
@@ -81,6 +83,8 @@ class UserProfile {
     this.following = 0,
     this.followedByMe = false,
     this.stats,
+    this.compatibility,
+    this.commonTitles = 0,
   });
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
@@ -101,6 +105,8 @@ class UserProfile {
       followers: (json["followers"] as num?)?.toInt() ?? 0,
       following: (json["following"] as num?)?.toInt() ?? 0,
       followedByMe: json["followedByMe"] as bool? ?? false,
+      compatibility: (json["compatibility"] as num?)?.toInt(),
+      commonTitles: (json["commonTitles"] as num?)?.toInt() ?? 0,
       stats: json["stats"] is Map<String, dynamic>
           ? ProfileStats.fromJson(json["stats"] as Map<String, dynamic>)
           : null,

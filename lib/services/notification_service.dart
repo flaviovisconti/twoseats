@@ -4,38 +4,50 @@ import 'package:stomp_dart_client/stomp_dart_client.dart';
 import '../config/api_config.dart';
 import 'api_client.dart';
 
-// Un avviso: qualcuno ha messo Mi piace, ha commentato o ha iniziato a seguirti
+// Un avviso: un'azione di un'altra persona (Mi piace, commento, nuovo follower,
+// scelta del Match) oppure un avviso di Cinemapp (titolo arrivato su un abbonamento, nuova stagione)
 class AppNotification {
   final String id;
-  final String type; // "LIKE", "COMMENT", "FOLLOW"
-  final String actorId;
-  final String actorUsername;
+  final String type; // LIKE, COMMENT, FOLLOW, AVAILABLE, NEW_SEASON, MATCH_PICK
+  final String? actorId; // null negli avvisi di Cinemapp
+  final String? actorUsername;
   final String? tmdbId;
   final String? mediaType;
   final String? movieTitle;
+  final String? logId; // la visione coinvolta (per votare dopo il Match)
+  final String? detail; // piattaforma, stagione o persone del Match
+  final double? rating; // voto attuale della visione, se c'è
   final bool read;
   final DateTime? createdAt;
 
   AppNotification({
     required this.id,
     required this.type,
-    required this.actorId,
-    required this.actorUsername,
+    this.actorId,
+    this.actorUsername,
     this.tmdbId,
     this.mediaType,
     this.movieTitle,
+    this.logId,
+    this.detail,
+    this.rating,
     required this.read,
     this.createdAt,
   });
 
+  bool get fromCinemapp => actorId == null;
+
   factory AppNotification.fromJson(Map<String, dynamic> json) => AppNotification(
         id: json["id"]?.toString() ?? "",
         type: json["type"] as String? ?? "",
-        actorId: json["actorId"]?.toString() ?? "",
-        actorUsername: json["actorUsername"] as String? ?? "",
+        actorId: json["actorId"]?.toString(),
+        actorUsername: json["actorUsername"] as String?,
         tmdbId: json["tmdbId"] as String?,
         mediaType: json["mediaType"] as String?,
         movieTitle: json["movieTitle"] as String?,
+        logId: json["logId"]?.toString(),
+        detail: json["detail"] as String?,
+        rating: (json["rating"] as num?)?.toDouble(),
         read: json["read"] as bool? ?? false,
         createdAt: DateTime.tryParse(json["createdAt"] as String? ?? ""),
       );

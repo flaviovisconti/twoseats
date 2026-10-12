@@ -5,7 +5,9 @@ import 'providers/auth_provider.dart';
 import 'screens/login_screen.dart';
 import 'screens/main_screen.dart';
 import 'services/api_client.dart';
+import 'services/invite_service.dart';
 import 'services/notification_service.dart';
+import 'services/user_service.dart';
 import 'theme/app_theme.dart';
 
 // Serve per tornare al login da qualsiasi punto quando la sessione scade
@@ -16,6 +18,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // I caratteri sono inclusi negli asset: niente download all'avvio
   GoogleFonts.config.allowRuntimeFetching = false;
+  // Link d'invito al Match ("...?stanza=482913"): vale anche se prima bisogna accedere
+  InviteService.readFromUrl();
 
   final auth = AuthProvider();
   final loggedIn = await auth.restoreSession();
@@ -23,6 +27,7 @@ Future<void> main() async {
   // Token scaduto o non valido: si esce e si torna al login
   ApiClient.onUnauthorized = () async {
     NotificationService.stop();
+    UserService.subscriptions.value = null;
     await auth.logout();
     navigatorKey.currentState?.pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),

@@ -2,20 +2,44 @@ import '../models/movie.dart';
 import '../models/watch_providers.dart';
 import 'api_client.dart';
 
-// Esito del round: i film in comune arrivano solo quando hanno finito entrambi
+// Esito di un round. Le liste arrivano solo a round concluso
 class MatchStatus {
   final int round;
-  final bool bothFinished;
-  final List<String> matchedTmdbIds;
+  final bool complete;
+  final int finishedCount;
+  final int memberCount;
+  final int participants; // chi ha votato e conta nei risultati
+  final List<String> matchedTmdbIds; // piaciuti a tutti
+  final List<String> majorityTmdbIds; // piaciuti a più della metà
+  final Map<String, int> likeCounts;
+  final String? pickedTmdbId; // scelto con "Lo guardiamo"
 
-  MatchStatus({required this.round, required this.bothFinished, required this.matchedTmdbIds});
+  MatchStatus({
+    required this.round,
+    required this.complete,
+    required this.finishedCount,
+    required this.memberCount,
+    required this.participants,
+    required this.matchedTmdbIds,
+    required this.majorityTmdbIds,
+    required this.likeCounts,
+    this.pickedTmdbId,
+  });
 
   factory MatchStatus.fromJson(Map<String, dynamic> json) {
-    final List<dynamic> ids = json["matchedTmdbIds"] as List<dynamic>? ?? [];
+    List<String> ids(String key) =>
+        (json[key] as List<dynamic>? ?? []).map((e) => e.toString()).toList();
     return MatchStatus(
       round: (json["round"] as num?)?.toInt() ?? 1,
-      bothFinished: json["bothFinished"] as bool? ?? false,
-      matchedTmdbIds: ids.map((e) => e.toString()).toList(),
+      complete: json["complete"] as bool? ?? false,
+      finishedCount: (json["finishedCount"] as num?)?.toInt() ?? 0,
+      memberCount: (json["memberCount"] as num?)?.toInt() ?? 0,
+      participants: (json["participants"] as num?)?.toInt() ?? 0,
+      matchedTmdbIds: ids("matchedTmdbIds"),
+      majorityTmdbIds: ids("majorityTmdbIds"),
+      likeCounts: (json["likeCounts"] as Map<String, dynamic>? ?? {})
+          .map((k, v) => MapEntry(k, (v as num).toInt())),
+      pickedTmdbId: json["pickedTmdbId"]?.toString(),
     );
   }
 }
@@ -40,19 +64,58 @@ class MatchRound {
   }
 }
 
-// Stanza appena creata o in cui si è entrati
+class RoomMember {
+  final String userId;
+  final String username;
+  final bool host;
+  final bool finished; // ha finito di votare il round attuale
+
+  RoomMember({required this.userId, required this.username, required this.host, required this.finished});
+
+  factory RoomMember.fromJson(Map<String, dynamic> json) => RoomMember(
+        userId: json["userId"]?.toString() ?? "",
+        username: json["username"] as String? ?? "",
+        host: json["host"] as bool? ?? false,
+        finished: json["finished"] as bool? ?? false,
+      );
+}
+
+// La stanza: chi c'è, chi l'ha creata, impostazioni in breve
 class RoomInfo {
   final String roomCode;
+  final String status; // WAITING, ACTIVE, COMPLETED
   final String mediaType;
   final String source; // "popular" o "watchlists"
+  final String hostId;
+  final int round;
+  final String description;
+  final List<RoomMember> members;
 
-  RoomInfo({required this.roomCode, required this.mediaType, required this.source});
+  RoomInfo({
+    required this.roomCode,
+    required this.status,
+    required this.mediaType,
+    required this.source,
+    required this.hostId,
+    required this.round,
+    required this.description,
+    required this.members,
+  });
+
+  bool get waiting => status == "WAITING";
 
   factory RoomInfo.fromJson(Map<String, dynamic> json) {
     return RoomInfo(
       roomCode: json["roomCode"] as String? ?? "",
+      status: json["status"] as String? ?? "WAITING",
       mediaType: json["mediaType"] == "tv" ? "tv" : "movie",
       source: json["source"] == "watchlists" ? "watchlists" : "popular",
+      hostId: json["hostId"]?.toString() ?? "",
+      round: (json["round"] as num?)?.toInt() ?? 1,
+      description: json["description"] as String? ?? "",
+      members: (json["members"] as List<dynamic>? ?? [])
+          .map((m) => RoomMember.fromJson(m as Map<String, dynamic>))
+          .toList(),
     );
   }
 }
@@ -97,12 +160,18 @@ class MatchService {
     required String source,
     int? genreId,
     int? providerId,
+    String? mood,
+    int? maxRuntime,
+    bool ourServices = false,
   }) async {
     final data = await ApiClient.post("/match/create", body: {
       "mediaType": mediaType,
       "source": source,
       if (genreId != null) "genreId": genreId,
       if (providerId != null) "providerId": providerId,
+      if (mood != null) "mood": mood,
+      if (maxRuntime != null) "maxRuntime": maxRuntime,
+      "ourServices": ourServices,
     });
     return RoomInfo.fromJson(data as Map<String, dynamic>);
   }
@@ -113,8 +182,18 @@ class MatchService {
     return RoomInfo.fromJson(data as Map<String, dynamic>);
   }
 
-  // I titoli del round attuale. Con le liste "Da vedere" risponde 409
-  // finché l'altra persona non è entrata
+  Future<RoomInfo> getRoom(String roomCode) async {
+    final data = await ApiClient.get("/match/$roomCode");
+    return RoomInfo.fromJson(data as Map<String, dynamic>);
+  }
+
+  // Solo chi ha creato la stanza: si parte
+  Future<RoomInfo> start(String roomCode) async {
+    final data = await ApiClient.post("/match/$roomCode/start");
+    return RoomInfo.fromJson(data as Map<String, dynamic>);
+  }
+
+  // I titoli del round attuale. Risponde 409 finché non si è dato il via
   Future<MatchRound> getRound(String roomCode) async {
     final data = await ApiClient.get("/match/$roomCode/movies");
     return MatchRound.fromJson(data as Map<String, dynamic>);
@@ -139,8 +218,20 @@ class MatchService {
     return MatchStatus.fromJson(data as Map<String, dynamic>);
   }
 
+  // Solo chi ha creato la stanza: risultati senza aspettare chi non ha finito
+  Future<MatchStatus> closeRound(String roomCode) async {
+    final data = await ApiClient.post("/match/$roomCode/close");
+    return MatchStatus.fromJson(data as Map<String, dynamic>);
+  }
+
   Future<MatchStatus> getResult(String roomCode) async {
     final data = await ApiClient.get("/match/$roomCode/result");
+    return MatchStatus.fromJson(data as Map<String, dynamic>);
+  }
+
+  // "Lo guardiamo": finisce nel diario di chi ha votato
+  Future<MatchStatus> pick(String roomCode, String tmdbId) async {
+    final data = await ApiClient.post("/match/$roomCode/pick", body: {"tmdbId": tmdbId});
     return MatchStatus.fromJson(data as Map<String, dynamic>);
   }
 }

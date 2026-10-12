@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import '../models/home_section.dart';
 import '../services/movie_service.dart';
 import '../services/notification_service.dart';
+import '../services/series_service.dart';
 import '../services/watchlist_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui/common.dart';
 import '../widgets/ui/poster_tile.dart';
 import '../widgets/ui/skeleton.dart';
+import '../widgets/ui/pressable.dart';
 import 'notifications_screen.dart';
+import 'tonight_screen.dart';
 
 // Home di scoperta: righe di locandine da scorrere, filtrabili per film e serie TV
 class HomeScreen extends StatefulWidget {
@@ -30,15 +33,18 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     WatchlistService.changes.addListener(_onWatchlistChanged);
+    SeriesService.changes.addListener(_onWatchlistChanged);
   }
 
   @override
   void dispose() {
     WatchlistService.changes.removeListener(_onWatchlistChanged);
+    SeriesService.changes.removeListener(_onWatchlistChanged);
     super.dispose();
   }
 
-  // La lista "Da vedere" influenza i consigli: le sezioni salvate non valgono più
+  // Lista "Da vedere" e avanzamento delle serie cambiano consigli e "Continua a guardare":
+  // le sezioni salvate non valgono più
   void _onWatchlistChanged() {
     if (!mounted) return;
     setState(_cache.clear);
@@ -170,13 +176,14 @@ class _HomeScreenState extends State<HomeScreen> {
             child: ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.only(bottom: 24),
-              itemCount: sections.length,
+              itemCount: sections.length + 1,
               itemBuilder: (context, index) {
-                final section = sections[index];
+                if (index == 0) return const _TonightEntry();
+                final section = sections[index - 1];
                 return _SectionRow(
                   section: section,
-                  // La prima riga è quella personale: locandine più grandi
-                  featured: index == 0 && !section.ranked,
+                  // I consigli personali hanno le locandine più grandi
+                  featured: section.key == "for_you",
                   showType: filter == "all",
                 );
               },
@@ -196,6 +203,55 @@ class _HomeScreenState extends State<HomeScreen> {
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: constraints.maxHeight),
             child: Center(child: child),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// Ingresso a "Cosa guardo stasera?" in cima alla Home
+class _TonightEntry extends StatelessWidget {
+  const _TonightEntry();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+      child: Pressable(
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const TonightScreen()),
+        ),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            gradient: LinearGradient(
+              colors: [AppColors.accent.withOpacity(0.22), AppColors.surface],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            border: Border.all(color: AppColors.accent.withOpacity(0.4)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text("Cosa guardo stasera?", style: AppText.display(20)),
+                    const SizedBox(height: 4),
+                    const Text(
+                      "Scegli umore e tempo: ti mostriamo cosa c'è sui tuoi abbonamenti",
+                      style: TextStyle(color: AppColors.textMuted, fontSize: 13, height: 1.4),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Icon(Icons.arrow_forward_rounded, color: AppColors.accent),
+            ],
           ),
         ),
       ),
