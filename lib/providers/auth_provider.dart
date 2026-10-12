@@ -67,6 +67,15 @@ class AuthProvider extends ChangeNotifier {
     ApiClient.token = _token;
   }
 
+  // Nuovo token (dopo il cambio password): gli altri dispositivi escono, questo resta dentro
+  Future<void> replaceToken(String token) async {
+    _token = token;
+    ApiClient.token = token;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_storageKey, jsonEncode({..._user ?? {}, "token": token}));
+    notifyListeners();
+  }
+
   Future<void> logout() async {
     _user = null;
     _token = null;

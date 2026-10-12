@@ -105,6 +105,18 @@ class UserService {
     return await ApiClient.get("/users/me/export") as Map<String, dynamic>;
   }
 
+  // Cambio password: restituisce il nuovo token (quelli vecchi, su tutti i dispositivi, non valgono più)
+  Future<String> changePassword(String current, String next) async {
+    final data = await ApiClient.post("/users/me/password",
+        body: {"currentPassword": current, "newPassword": next}) as Map<String, dynamic>;
+    return data["token"] as String;
+  }
+
+  // Esce da tutti i dispositivi, compreso questo
+  Future<void> logoutEverywhere() async {
+    await ApiClient.post("/users/me/logout-all");
+  }
+
   // Cancellazione definitiva: serve la password
   Future<void> deleteAccount(String password) async {
     await ApiClient.post("/users/me/delete", body: {"password": password});

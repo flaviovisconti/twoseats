@@ -114,6 +114,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (confirmed == true && mounted) await _leave();
   }
 
+  Future<void> _changePassword() async {
+    final token = await showDialog<String>(
+      context: context,
+      builder: (_) => const _ChangePasswordDialog(),
+    );
+    if (token == null || !mounted) return;
+    final auth = context.read<AuthProvider>();
+    await auth.replaceToken(token);
+    // Le notifiche in tempo reale si ricollegano con il token nuovo
+    final userId = auth.user?["id"]?.toString();
+    if (userId != null) NotificationService.start(userId);
+    _snack("Password cambiata. Gli altri dispositivi dovranno accedere di nuovo.");
+  }
+
+  Future<void> _logoutEverywhere() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("Uscire da tutti i dispositivi?"),
+        content: const Text(
+          "Esci da questo telefono e da qualsiasi altro dispositivo o browser in cui hai fatto l'accesso. "
+          "Utile se hai perso il telefono o hai usato un computer non tuo.",
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text("Annulla")),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text("Esci ovunque", style: TextStyle(color: AppColors.error)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await _userService.logoutEverywhere();
+      if (mounted) await _leave(message: "Sei uscito da tutti i dispositivi.");
+    } catch (e) {
+      if (mounted) _snack(friendlyError(e));
+    }
+  }
+
   Future<void> _deleteAccount() async {
     final deleted = await showDialog<bool>(
       context: context,
@@ -134,7 +175,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _section("Preferenze"),
           _tile(Icons.subscriptions_outlined, "I tuoi abbonamenti", _openSubscriptions),
           _tile(Icons.tune_rounded, "Generi preferiti", _openPreferences),
-          _section("Privacy e sicurezza"),
+          _section("Sicurezza"),
+          _tile(Icons.password_rounded, "Cambia password", _changePassword),
+          _tile(Icons.devices_other_rounded, "Esci da tutti i dispositivi", _logoutEverywhere),
+          _section("Privacy"),
           _tile(Icons.block_rounded, "Utenti bloccati", () {
             Navigator.push(context, MaterialPageRoute(builder: (_) => const BlockedUsersScreen()));
           }),
@@ -252,6 +296,88 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
           child: _deleting
               ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
               : const Text("Elimina per sempre", style: TextStyle(color: AppColors.error)),
+        ),
+      ],
+    );
+  }
+}
+
+// Cambio password: chiude restituendo il nuovo token, oppure null se annullato
+class _ChangePasswordDialog extends StatefulWidget {
+  const _ChangePasswordDialog();
+
+  @override
+  State<_ChangePasswordDialog> createState() => _ChangePasswordDialogState();
+}
+
+class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
+  final TextEditingController _current = TextEditingController();
+  final TextEditingController _next = TextEditingController();
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _current.dispose();
+    _next.dispose();
+    super.dispose();
+  }
+
+  bool get _valid => _current.text.isNotEmpty && _next.text.length >= 8;
+
+  Future<void> _save() async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final token = await UserService().changePassword(_current.text, _next.text);
+      if (mounted) Navigator.pop(context, token);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = friendlyError(e);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text("Cambia password"),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _current,
+            obscureText: true,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(labelText: "Password attuale"),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _next,
+            obscureText: true,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              labelText: "Nuova password",
+              helperText: "Almeno 8 caratteri",
+              errorText: _error,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context),
+          child: const Text("Annulla"),
+        ),
+        TextButton(
+          onPressed: _saving || !_valid ? null : _save,
+          child: _saving
+              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Text("Salva"),
         ),
       ],
     );

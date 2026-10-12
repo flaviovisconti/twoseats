@@ -86,6 +86,8 @@ class _SwipeScreenState extends State<SwipeScreen> {
     _stompClient = StompClient(
       config: StompConfig(
         url: ApiConfig.webSocketUrl,
+        // Il server accetta il collegamento solo con il token, e solo per le stanze in cui si è entrati
+        stompConnectHeaders: {"Authorization": "Bearer ${ApiClient.token}"},
         onConnect: _onConnect,
         onWebSocketError: (dynamic error) {
           debugPrint("WebSocket error: $error");

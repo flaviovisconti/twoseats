@@ -88,6 +88,8 @@ class NotificationService {
     _stomp = StompClient(
       config: StompConfig(
         url: ApiConfig.webSocketUrl,
+        // Il server accetta il collegamento solo con il token
+        stompConnectHeaders: {"Authorization": "Bearer ${ApiClient.token}"},
         reconnectDelay: const Duration(seconds: 10),
         onConnect: (_) {
           _stomp?.subscribe(
