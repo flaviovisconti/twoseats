@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../config/api_config.dart';
 import '../theme/app_theme.dart';
@@ -103,23 +104,16 @@ class _Source extends StatelessWidget {
   }
 }
 
-// Marchio di TMDB nei suoi colori. Prima di pubblicare va sostituito con il logo ufficiale
-// (themoviedb.org/about/logos-attribution), da aggiungere negli asset
+// Logo ufficiale di TMDB (themoviedb.org/about/logos-attribution), come chiede l'attribuzione
 class _TmdbBadge extends StatelessWidget {
   const _TmdbBadge();
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        gradient: const LinearGradient(colors: [Color(0xFF90CEA1), Color(0xFF01B4E4)]),
-      ),
-      child: const Text(
-        "TMDB",
-        style: TextStyle(color: Color(0xFF0D253F), fontWeight: FontWeight.w800, fontSize: 18, letterSpacing: 1),
-      ),
+    return SvgPicture.asset(
+      "assets/images/tmdb_logo.svg",
+      height: 44,
+      semanticsLabel: "The Movie Database (TMDB)",
     );
   }
 }
