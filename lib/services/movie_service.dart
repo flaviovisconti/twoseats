@@ -11,7 +11,46 @@ class TonightResult {
   TonightResult(this.items, this.hasMore);
 }
 
+// "Sorprendimi": il titolo pescato, con i dettagli da mostrare e dove vederlo
+class SurprisePick {
+  final Movie movie;
+  final List<String> details;
+  final String? service;
+  final bool onMyServices;
+
+  SurprisePick(this.movie, this.details, this.service, this.onMyServices);
+
+  factory SurprisePick.fromJson(Map<String, dynamic> json) => SurprisePick(
+        Movie.fromJson(json["item"] as Map<String, dynamic>),
+        (json["details"] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
+        json["service"] as String?,
+        json["onMyServices"] as bool? ?? false,
+      );
+}
+
 class MovieService {
+  // Un titolo a caso tra quelli che rispettano le scelte, saltando quelli in exclude ("movie:1")
+  Future<SurprisePick> surprise({
+    required String type,
+    String? mood,
+    int? maxRuntime,
+    bool mine = false,
+    double? minRating,
+    String? era,
+    Iterable<String> exclude = const [],
+  }) async {
+    final data = await ApiClient.get("/tonight/surprise", query: {
+      "type": type,
+      if (mood != null) "mood": mood,
+      if (maxRuntime != null) "maxRuntime": "$maxRuntime",
+      "mine": "$mine",
+      if (minRating != null) "minRating": "$minRating",
+      if (era != null) "era": era,
+      if (exclude.isNotEmpty) "exclude": exclude.join(","),
+    });
+    return SurprisePick.fromJson(data as Map<String, dynamic>);
+  }
+
   // type: "movie", "tv" o "all"; mine: solo sui propri abbonamenti
   Future<TonightResult> tonight({
     required String type,

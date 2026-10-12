@@ -96,9 +96,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     UserService.subscriptions.value = null;
     await context.read<AuthProvider>().logout();
     if (!mounted) return;
-    Navigator.pushReplacement(
-      context,
+    Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (route) => false,
     );
   }
 

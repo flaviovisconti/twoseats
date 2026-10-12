@@ -11,10 +11,18 @@ class Mood {
 
 const List<Mood> appMoods = [
   Mood("leggero", "Leggero", Icons.sentiment_very_satisfied_outlined),
+  Mood("risate", "Da ridere", Icons.emoji_emotions_outlined),
+  Mood("romantico", "Romantico", Icons.favorite_border_rounded),
   Mood("commovente", "Da piangere", Icons.water_drop_outlined),
+  Mood("horror", "Horror", Icons.dark_mode_outlined),
   Mood("tensione", "Tensione", Icons.bolt_outlined),
+  Mood("giallo", "Giallo", Icons.search_rounded),
   Mood("cervellotico", "Cervellotico", Icons.psychology_outlined),
   Mood("adrenalina", "Adrenalina", Icons.local_fire_department_outlined),
+  Mood("fantastico", "Altri mondi", Icons.rocket_launch_outlined),
+  Mood("famiglia", "In famiglia", Icons.family_restroom_rounded),
+  Mood("storia", "Storie vere e guerra", Icons.history_edu_outlined),
+  Mood("documentario", "Documentari", Icons.public_rounded),
 ];
 
 // Quanto tempo c'è: durata massima in minuti (null = qualsiasi).
@@ -37,4 +45,35 @@ const List<TimeOption> episodeTimes = [
   TimeOption(null, "Qualsiasi"),
   TimeOption(30, "Episodi da 30 min"),
   TimeOption(50, "Episodi fino a 50 min"),
+];
+
+// Voto TMDB minimo per "Sorprendimi" (null = qualsiasi)
+class RatingOption {
+  final double? min;
+  final String label;
+
+  const RatingOption(this.min, this.label);
+}
+
+const List<RatingOption> ratingOptions = [
+  RatingOption(null, "Qualsiasi"),
+  RatingOption(6.5, "Almeno 6,5"),
+  RatingOption(7.5, "Almeno 7,5"),
+  RatingOption(8.0, "Solo capolavori (8+)"),
+];
+
+// Periodo di uscita per "Sorprendimi": il backend lo traduce in anni
+class EraOption {
+  final String? key;
+  final String label;
+
+  const EraOption(this.key, this.label);
+}
+
+const List<EraOption> eraOptions = [
+  EraOption(null, "Qualsiasi"),
+  EraOption("classici", "Classici (fino al 1989)"),
+  EraOption("90-2000", "Dal 1990 al 2009"),
+  EraOption("recenti", "Dal 2010 a oggi"),
+  EraOption("nuovi", "Uscite recenti"),
 ];

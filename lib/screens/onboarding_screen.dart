@@ -76,9 +76,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       // Preferenze non salvate: non blocco l'ingresso
     }
     if (!mounted) return;
-    Navigator.pushReplacement(
+    Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (_) => const MainScreen()),
+      (route) => false,
     );
   }
 

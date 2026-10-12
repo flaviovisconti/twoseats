@@ -201,6 +201,9 @@ class _FeedPostCardState extends State<FeedPostCard> {
         builder: (_) => SharePreviewScreen(
           card: ReviewShareCard(post: post),
           fileName: "cinemapp-${post.tmdbId}.png",
+          imageUrls: [
+            if (post.posterPath != null) "https://image.tmdb.org/t/p/w342${post.posterPath}",
+          ],
           shareText: "${post.movieTitle ?? ""} su Cinemapp",
         ),
       ),

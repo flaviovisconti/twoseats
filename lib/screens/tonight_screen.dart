@@ -7,7 +7,9 @@ import '../theme/app_theme.dart';
 import '../widgets/ui/common.dart';
 import '../widgets/ui/poster_tile.dart';
 import '../widgets/ui/skeleton.dart';
+import '../widgets/ui/pressable.dart';
 import '../widgets/ui/subscription_picker.dart';
+import 'surprise_screen.dart';
 
 // "Cosa guardo stasera?": umore, tempo a disposizione e abbonamenti, poi una griglia di titoli
 class TonightScreen extends StatefulWidget {
@@ -112,6 +114,8 @@ class _TonightScreenState extends State<TonightScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text("Cosa guardo stasera?", style: AppText.display(30)),
+                  const SizedBox(height: 16),
+                  _buildSurpriseEntry(),
                   const SizedBox(height: 20),
                   SegmentedButton<String>(
                     segments: const [
@@ -156,6 +160,51 @@ class _TonightScreenState extends State<TonightScreen> {
           SliverToBoxAdapter(child: _buildServicesToggle()),
           ..._buildResults(),
         ],
+      ),
+    );
+  }
+
+  // "Non sai decidere?": porta a Sorprendimi con le scelte già fatte qui
+  Widget _buildSurpriseEntry() {
+    return Pressable(
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => SurpriseScreen(
+            initialType: _type,
+            initialMood: _mood,
+            initialMaxRuntime: _maxRuntime,
+          ),
+        ),
+      ),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+        decoration: BoxDecoration(
+          color: AppColors.accent.withOpacity(0.14),
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          border: Border.all(color: AppColors.accent.withOpacity(0.5)),
+        ),
+        child: const Row(
+          children: [
+            Icon(Icons.casino_outlined, color: AppColors.accent),
+            SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text("Non sai decidere? Sorprendimi",
+                      style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w700)),
+                  SizedBox(height: 2),
+                  Text(
+                    "Dicci cosa cerchi e ti peschiamo un titolo a caso",
+                    style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: AppColors.accent),
+          ],
+        ),
       ),
     );
   }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
@@ -33,9 +34,11 @@ class _LoginScreenState extends State<LoginScreen> {
           );
 
       if (success && mounted) {
-        Navigator.pushReplacement(
+        // La Home diventa l'unica pagina: niente freccia che riporta al login
+        Navigator.pushAndRemoveUntil(
           context,
           MaterialPageRoute(builder: (_) => const MainScreen()),
+          (route) => false,
         );
       }
     } catch (e) {
@@ -67,7 +70,7 @@ class _LoginScreenState extends State<LoginScreen> {
         TextField(
           controller: _emailController,
           keyboardType: TextInputType.emailAddress,
-          autofillHints: const [AutofillHints.email],
+          autofillHints: _webSafe(const [AutofillHints.email]),
           textInputAction: TextInputAction.next,
           decoration: const InputDecoration(labelText: "Email"),
         ),
@@ -75,7 +78,7 @@ class _LoginScreenState extends State<LoginScreen> {
         TextField(
           controller: _passwordController,
           obscureText: true,
-          autofillHints: const [AutofillHints.password],
+          autofillHints: _webSafe(const [AutofillHints.password]),
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => _handleLogin(),
           decoration: const InputDecoration(labelText: "Password"),
@@ -101,3 +104,7 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 }
+
+// Sul web la compilazione automatica crea un modulo nascosto che, nei browser dei telefoni,
+// può impedire alla tastiera di aprirsi: la uso solo nelle app installate
+List<String>? _webSafe(List<String> hints) => kIsWeb ? null : hints;

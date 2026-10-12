@@ -1,23 +1,33 @@
+import 'dart:async';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../theme/app_theme.dart';
 import '../ui/common.dart';
 
-// Anteprima di un'immagine da condividere (formato storia 9:16) con il pulsante "Condividi".
-// La card è disegnata a 360x640 e salvata a 1080x1920
+
+// Anteprima di un'immagine da condividere (formato storia 9:16) con "Condividi" e "Salva".
+// La card è disegnata a 360x640 e salvata a 1080x1920.
+// L'immagine si prepara appena la card è pronta: nei browser dei telefoni la condivisione
+// si apre solo subito dopo il tocco, senza attese in mezzo
 class SharePreviewScreen extends StatefulWidget {
   final Widget card;
   final String fileName;
   final String shareText;
+
+  // Immagini da scaricare prima di "fotografare" la card (locandine)
+  final List<String> imageUrls;
 
   const SharePreviewScreen({
     super.key,
     required this.card,
     required this.fileName,
     required this.shareText,
+    this.imageUrls = const [],
   });
 
   static const Size cardSize = Size(360, 640);
@@ -28,29 +38,63 @@ class SharePreviewScreen extends StatefulWidget {
 
 class _SharePreviewScreenState extends State<SharePreviewScreen> {
   final GlobalKey _boundaryKey = GlobalKey();
-  bool _sharing = false;
+  Uint8List? _png;
+  bool _failed = false;
 
-  Future<void> _share() async {
-    setState(() => _sharing = true);
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _prepare());
+  }
+
+  // Aspetta le locandine, poi disegna la card in PNG
+  Future<void> _prepare() async {
     try {
+      await Future.wait(widget.imageUrls.map((url) => precacheImage(NetworkImage(url), context)))
+          .timeout(const Duration(seconds: 8), onTimeout: () => []);
+      // Un paio di frame per far comparire le immagini appena arrivate
+      await Future.delayed(const Duration(milliseconds: 300));
+      if (!mounted) return;
       final boundary = _boundaryKey.currentContext!.findRenderObject() as RenderRepaintBoundary;
       final image = await boundary.toImage(pixelRatio: 3);
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
       image.dispose();
       if (bytes == null) throw Exception("Immagine vuota");
-
-      await Share.shareXFiles(
-        [XFile.fromData(bytes.buffer.asUint8List(), mimeType: "image/png", name: widget.fileName)],
-        text: widget.shareText,
-      );
+      if (mounted) setState(() => _png = bytes.buffer.asUint8List());
     } catch (e) {
+      debugPrint("Immagine da condividere non preparata: $e");
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  XFile get _file => XFile.fromData(_png!, mimeType: "image/png", name: widget.fileName);
+
+  // Nessuna attesa prima di Share: il browser deve sentire che arriva dal tocco
+  void _share() {
+    Share.shareXFiles([_file], text: widget.shareText).catchError((Object e) {
+      debugPrint("Condivisione non riuscita: $e");
+      _save();
+      return ShareResult.unavailable;
+    });
+  }
+
+  // Web: scarica il file. App: apre il foglio di sistema, dove c'è "Salva immagine"
+  void _save() {
+    final Future<void> saving = kIsWeb
+        ? _file.saveTo(widget.fileName)
+        : Share.shareXFiles([_file]).then((_) {});
+    saving.then((_) {
+      if (mounted && kIsWeb) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Immagine salvata nei download.")),
+        );
+      }
+    }).catchError((Object e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Immagine non condivisa. Riprova.")),
+        const SnackBar(content: Text("Immagine non salvata. Riprova.")),
       );
-    } finally {
-      if (mounted) setState(() => _sharing = false);
-    }
+    });
   }
 
   @override
@@ -88,15 +132,33 @@ class _SharePreviewScreenState extends State<SharePreviewScreen> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-              child: SizedBox(
-                width: double.infinity,
-                child: LoadingFilledButton(
-                  label: "Condividi immagine",
-                  icon: Icons.ios_share_rounded,
-                  isLoading: _sharing,
-                  onPressed: _share,
-                ),
-              ),
+              child: _failed
+                  ? const Text(
+                      "Non sono riuscito a preparare l'immagine. Torna indietro e riprova.",
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AppColors.error),
+                    )
+                  : Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _png == null ? null : _save,
+                            icon: const Icon(Icons.download_rounded),
+                            label: const Text("Salva"),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          flex: 2,
+                          child: LoadingFilledButton(
+                            label: "Condividi",
+                            icon: Icons.ios_share_rounded,
+                            isLoading: _png == null,
+                            onPressed: _share,
+                          ),
+                        ),
+                      ],
+                    ),
             ),
           ],
         ),

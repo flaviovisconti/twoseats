@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../widgets/ui/auth_layout.dart';
@@ -34,9 +35,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
           );
 
       if (success && mounted) {
-        Navigator.pushReplacement(
+        // Si riparte da zero: niente freccia per tornare alla registrazione
+        Navigator.pushAndRemoveUntil(
           context,
           MaterialPageRoute(builder: (_) => const OnboardingScreen()),
+          (route) => false,
         );
       }
     } catch (e) {
@@ -69,7 +72,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       children: [
         TextField(
           controller: _usernameController,
-          autofillHints: const [AutofillHints.newUsername],
+          autofillHints: _webSafe(const [AutofillHints.newUsername]),
           textInputAction: TextInputAction.next,
           decoration: const InputDecoration(
             labelText: "Username",
@@ -80,7 +83,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         TextField(
           controller: _emailController,
           keyboardType: TextInputType.emailAddress,
-          autofillHints: const [AutofillHints.email],
+          autofillHints: _webSafe(const [AutofillHints.email]),
           textInputAction: TextInputAction.next,
           decoration: const InputDecoration(labelText: "Email"),
         ),
@@ -88,7 +91,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         TextField(
           controller: _passwordController,
           obscureText: true,
-          autofillHints: const [AutofillHints.newPassword],
+          autofillHints: _webSafe(const [AutofillHints.newPassword]),
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => _handleRegister(),
           decoration: const InputDecoration(
@@ -107,3 +110,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 }
+
+// Sul web la compilazione automatica crea un modulo nascosto che, nei browser dei telefoni,
+// può impedire alla tastiera di aprirsi: la uso solo nelle app installate
+List<String>? _webSafe(List<String> hints) => kIsWeb ? null : hints;
