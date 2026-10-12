@@ -11,6 +11,7 @@ import '../services/social_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/time_ago.dart';
 import 'comments_bottom_sheet.dart';
+import 'moderation.dart';
 import 'review_bottom_sheet.dart';
 import 'share/review_share_card.dart';
 import 'share/share_preview_screen.dart';
@@ -332,7 +333,30 @@ class _FeedPostCardState extends State<FeedPostCard> {
     );
 
     final tappable = widget.openAuthorOnTap ? Pressable(onTap: _openAuthor, child: header) : header;
-    if (!_isMine) return tappable;
+    if (!_isMine) {
+      // Recensioni degli altri: segnala o blocca l'autore
+      return Row(
+        children: [
+          Expanded(child: tappable),
+          PopupMenuButton<String>(
+            tooltip: "Altre azioni",
+            icon: const Icon(Icons.more_horiz_rounded, color: AppColors.textMuted),
+            onSelected: (value) async {
+              if (value == "report") {
+                showReportSheet(context, type: "LOG", targetId: widget.post.logId);
+              } else if (await confirmBlock(context,
+                  userId: widget.post.userId, username: widget.post.username)) {
+                widget.onChanged?.call();
+              }
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: "report", child: Text("Segnala recensione")),
+              PopupMenuItem(value: "block", child: Text("Blocca ${widget.post.username}")),
+            ],
+          ),
+        ],
+      );
+    }
 
     return Row(
       children: [

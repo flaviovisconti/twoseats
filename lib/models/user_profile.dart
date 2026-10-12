@@ -68,6 +68,7 @@ class UserProfile {
   final ProfileStats? stats;
   final int? compatibility; // % di gusti in comune con chi guarda il profilo
   final int commonTitles;
+  final bool blockedByMe; // l'ho bloccato: diario e lista non arrivano
 
   UserProfile({
     required this.userId,
@@ -85,6 +86,7 @@ class UserProfile {
     this.stats,
     this.compatibility,
     this.commonTitles = 0,
+    this.blockedByMe = false,
   });
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
@@ -107,6 +109,7 @@ class UserProfile {
       followedByMe: json["followedByMe"] as bool? ?? false,
       compatibility: (json["compatibility"] as num?)?.toInt(),
       commonTitles: (json["commonTitles"] as num?)?.toInt() ?? 0,
+      blockedByMe: json["blockedByMe"] as bool? ?? false,
       stats: json["stats"] is Map<String, dynamic>
           ? ProfileStats.fromJson(json["stats"] as Map<String, dynamic>)
           : null,

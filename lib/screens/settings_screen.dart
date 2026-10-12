@@ -1,0 +1,259 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../config/api_config.dart';
+import '../providers/auth_provider.dart';
+import '../services/notification_service.dart';
+import '../services/user_service.dart';
+import '../services/watchlist_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/ui/common.dart';
+import '../widgets/ui/genre_preferences_sheet.dart';
+import '../widgets/ui/subscription_picker.dart';
+import 'about_screen.dart';
+import 'blocked_users_screen.dart';
+import 'login_screen.dart';
+
+// Impostazioni: preferenze, privacy, informazioni, uscita e cancellazione dell'account
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  final UserService _userService = UserService();
+  bool _exporting = false;
+
+  void _snack(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _openSubscriptions() async {
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const SubscriptionsSheet(),
+    );
+    if (saved == true && mounted) {
+      // Gli abbonamenti cambiano le righe della Home
+      WatchlistService.changes.value++;
+      _snack("Abbonamenti salvati.");
+    }
+  }
+
+  Future<void> _openPreferences() async {
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const GenrePreferencesSheet(),
+    );
+    if (saved == true && mounted) {
+      WatchlistService.changes.value++;
+      _snack("Generi salvati: i consigli si aggiornano.");
+    }
+  }
+
+  // Tutti i propri dati in un file JSON: sul web si scarica, nell'app si condivide o si salva
+  Future<void> _exportData() async {
+    setState(() => _exporting = true);
+    try {
+      final data = await _userService.exportData();
+      final bytes = utf8.encode(const JsonEncoder.withIndent("  ").convert(data));
+      final file = XFile.fromData(bytes, mimeType: "application/json", name: "cinemapp-i-miei-dati.json");
+      if (kIsWeb) {
+        await file.saveTo("cinemapp-i-miei-dati.json");
+        if (mounted) _snack("File salvato nei download.");
+      } else {
+        await Share.shareXFiles([file]);
+      }
+    } catch (e) {
+      if (mounted) _snack(friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  void _openPrivacy() {
+    launchUrl(Uri.parse("${ApiConfig.webAppUrl}/privacy.html"), mode: LaunchMode.externalApplication);
+  }
+
+  Future<void> _leave({String? message}) async {
+    NotificationService.stop();
+    UserService.subscriptions.value = null;
+    await context.read<AuthProvider>().logout();
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (route) => false,
+    );
+    if (message != null) messenger.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _logout() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("Vuoi uscire?"),
+        content: const Text("Dovrai accedere di nuovo con email e password."),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text("Annulla")),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text("Esci", style: TextStyle(color: AppColors.error)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) await _leave();
+  }
+
+  Future<void> _deleteAccount() async {
+    final deleted = await showDialog<bool>(
+      context: context,
+      builder: (_) => const _DeleteAccountDialog(),
+    );
+    if (deleted == true && mounted) {
+      await _leave(message: "Account cancellato. Ci dispiace vederti andare via.");
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text("Impostazioni")),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 32),
+        children: [
+          _section("Preferenze"),
+          _tile(Icons.subscriptions_outlined, "I tuoi abbonamenti", _openSubscriptions),
+          _tile(Icons.tune_rounded, "Generi preferiti", _openPreferences),
+          _section("Privacy e sicurezza"),
+          _tile(Icons.block_rounded, "Utenti bloccati", () {
+            Navigator.push(context, MaterialPageRoute(builder: (_) => const BlockedUsersScreen()));
+          }),
+          ListTile(
+            leading: const Icon(Icons.download_rounded),
+            title: const Text("Scarica i tuoi dati"),
+            subtitle: const Text(
+              "Diario, recensioni, commenti, liste e preferenze in un file",
+              style: TextStyle(color: AppColors.textFaint),
+            ),
+            trailing: _exporting
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                : null,
+            onTap: _exporting ? null : _exportData,
+          ),
+          _tile(Icons.privacy_tip_outlined, "Informativa sulla privacy", _openPrivacy),
+          _section("Cinemapp"),
+          _tile(Icons.info_outline_rounded, "Informazioni e fonti dei dati", () {
+            Navigator.push(context, MaterialPageRoute(builder: (_) => const AboutScreen()));
+          }),
+          const Divider(height: 32),
+          _tile(Icons.logout_rounded, "Esci", _logout),
+          ListTile(
+            leading: const Icon(Icons.delete_forever_outlined, color: AppColors.error),
+            title: const Text("Elimina account", style: TextStyle(color: AppColors.error)),
+            subtitle: const Text(
+              "Cancella per sempre l'account e tutto quello che contiene",
+              style: TextStyle(color: AppColors.textFaint),
+            ),
+            onTap: _deleteAccount,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _section(String title) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 6),
+        child: Text(title, style: AppText.display(15).copyWith(color: AppColors.accent)),
+      );
+
+  Widget _tile(IconData icon, String title, VoidCallback onTap) => ListTile(
+        leading: Icon(icon),
+        title: Text(title),
+        trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textFaint),
+        onTap: onTap,
+      );
+}
+
+// Conferma della cancellazione: spiega cosa si perde e chiede la password
+class _DeleteAccountDialog extends StatefulWidget {
+  const _DeleteAccountDialog();
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  final TextEditingController _password = TextEditingController();
+  bool _deleting = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _delete() async {
+    setState(() {
+      _deleting = true;
+      _error = null;
+    });
+    try {
+      await UserService().deleteAccount(_password.text);
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _deleting = false;
+        _error = friendlyError(e);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text("Eliminare l'account?"),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            "Cancelliamo per sempre diario, recensioni, commenti, Mi piace, liste, follower e stanze del Match. "
+            "Non si può annullare. Se vuoi tenere una copia, prima scarica i tuoi dati.",
+            style: TextStyle(height: 1.45),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _password,
+            obscureText: true,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(labelText: "Password per confermare", errorText: _error),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _deleting ? null : () => Navigator.pop(context, false),
+          child: const Text("Annulla"),
+        ),
+        TextButton(
+          onPressed: _deleting || _password.text.isEmpty ? null : _delete,
+          child: _deleting
+              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Text("Elimina per sempre", style: TextStyle(color: AppColors.error)),
+        ),
+      ],
+    );
+  }
+}

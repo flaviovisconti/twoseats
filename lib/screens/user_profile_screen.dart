@@ -2,21 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/user_profile.dart';
 import '../providers/auth_provider.dart';
-import '../services/notification_service.dart';
 import '../services/social_service.dart';
 import '../services/user_service.dart';
 import '../services/watchlist_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/feed_post_card.dart';
 import '../widgets/ui/common.dart';
-import '../widgets/ui/genre_preferences_sheet.dart';
 import '../widgets/ui/monthly_bars.dart';
 import '../widgets/ui/poster_tile.dart';
 import '../widgets/ui/poster_tint.dart';
 import '../widgets/ui/skeleton.dart';
 import '../widgets/ui/star_rating.dart';
-import '../widgets/ui/subscription_picker.dart';
-import 'login_screen.dart';
+import '../widgets/moderation.dart';
+import 'settings_screen.dart';
 import 'year_recap_screen.dart';
 
 // Profilo di un utente: intestazione, statistiche e diario dei film visti.
@@ -72,36 +70,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     }
   }
 
-  Future<void> _logout() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text("Vuoi uscire?"),
-        content: const Text("Dovrai accedere di nuovo con email e password."),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text("Annulla"),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text("Esci", style: TextStyle(color: AppColors.error)),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-
-    NotificationService.stop();
-    UserService.subscriptions.value = null;
-    await context.read<AuthProvider>().logout();
-    if (!mounted) return;
-    Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
-      (route) => false,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -110,21 +78,28 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         actions: [
           if (_isOwnProfile)
             IconButton(
-              icon: const Icon(Icons.subscriptions_outlined),
-              tooltip: "I tuoi abbonamenti",
-              onPressed: _openSubscriptions,
-            ),
-          if (_isOwnProfile)
-            IconButton(
-              icon: const Icon(Icons.tune_rounded),
-              tooltip: "Generi preferiti",
-              onPressed: _openPreferences,
-            ),
-          if (_isOwnProfile)
-            IconButton(
-              icon: const Icon(Icons.logout_rounded),
-              tooltip: "Esci",
-              onPressed: _logout,
+              icon: const Icon(Icons.settings_outlined),
+              tooltip: "Impostazioni",
+              onPressed: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                );
+                // Sblocchi e preferenze possono cambiare il profilo
+                _refresh();
+              },
+            )
+          else
+            PopupMenuButton<String>(
+              tooltip: "Altre azioni",
+              onSelected: _onOtherAction,
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: "report", child: Text("Segnala utente")),
+                PopupMenuItem(
+                  value: _blocked ? "unblock" : "block",
+                  child: Text(_blocked ? "Sblocca" : "Blocca"),
+                ),
+              ],
             ),
         ],
       ),
@@ -157,6 +132,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           }
 
           final profile = snapshot.data!;
+          _blocked = profile.blockedByMe;
           final latestPoster =
               profile.posts.isNotEmpty ? profile.posts.first.posterPath : null;
 
@@ -272,7 +248,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               ),
             ],
           ),
-          if (!_isOwnProfile) ...[
+          if (!_isOwnProfile && profile.blockedByMe) _buildBlockedNotice(profile),
+          if (!_isOwnProfile && !profile.blockedByMe) ...[
             const SizedBox(height: 16),
             _buildCompatibility(profile),
             _buildFollowButton(profile),
@@ -302,6 +279,61 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  // ---------- Segnala e blocca ----------
+
+  // Aggiornato dal profilo caricato
+  bool _blocked = false;
+
+  String get _username => widget.initialUsername ?? "questo utente";
+
+  Future<void> _onOtherAction(String action) async {
+    switch (action) {
+      case "report":
+        showReportSheet(context, type: "USER", targetId: widget.userId);
+      case "block":
+        if (await confirmBlock(context, userId: widget.userId, username: _username)) _refresh();
+      case "unblock":
+        await _unblock();
+    }
+  }
+
+  Future<void> _unblock() async {
+    try {
+      await _userService.unblock(widget.userId);
+      _refresh();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
+    }
+  }
+
+  Widget _buildBlockedNotice(UserProfile profile) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          border: Border.all(color: AppColors.line),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.block_rounded, color: AppColors.textMuted),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                "Hai bloccato ${profile.username}: non vedi i suoi contenuti e lui non vede i tuoi.",
+                style: const TextStyle(color: AppColors.textMuted, height: 1.4),
+              ),
+            ),
+            TextButton(onPressed: _unblock, child: const Text("Sblocca")),
+          ],
+        ),
       ),
     );
   }
@@ -435,40 +467,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         label: Text(_isOwnProfile ? "Il tuo $year al cinema" : "Il suo $year al cinema"),
       ),
     );
-  }
-
-  // ---------- Abbonamenti ----------
-
-  Future<void> _openSubscriptions() async {
-    final saved = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => const SubscriptionsSheet(),
-    );
-    if (saved == true && mounted) {
-      // Gli abbonamenti cambiano le righe della Home
-      WatchlistService.changes.value++;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Abbonamenti salvati.")),
-      );
-    }
-  }
-
-  // ---------- Preferenze ----------
-
-  Future<void> _openPreferences() async {
-    final saved = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => const GenrePreferencesSheet(),
-    );
-    if (saved == true && mounted) {
-      // I generi cambiano i consigli della Home
-      WatchlistService.changes.value++;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Generi salvati: i consigli si aggiornano.")),
-      );
-    }
   }
 
   // ---------- Statistiche ----------

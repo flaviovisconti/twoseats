@@ -5,6 +5,7 @@ import '../providers/auth_provider.dart';
 import '../services/social_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/time_ago.dart';
+import 'moderation.dart';
 import 'ui/common.dart';
 
 class CommentsBottomSheet extends StatefulWidget {
@@ -244,6 +245,23 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                   tooltip: "Elimina commento",
                   icon: const Icon(Icons.delete_outline_rounded, size: 20),
                   onPressed: () => _deleteComment(comment),
+                )
+              else
+                PopupMenuButton<String>(
+                  tooltip: "Altre azioni",
+                  icon: const Icon(Icons.more_horiz_rounded, size: 20, color: AppColors.textMuted),
+                  onSelected: (value) async {
+                    if (value == "report") {
+                      showReportSheet(context, type: "COMMENT", targetId: comment.id);
+                    } else if (await confirmBlock(context,
+                        userId: comment.userId, username: comment.username)) {
+                      _loadComments();
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(value: "report", child: Text("Segnala commento")),
+                    PopupMenuItem(value: "block", child: Text("Blocca ${comment.username}")),
+                  ],
                 ),
             ],
           ),

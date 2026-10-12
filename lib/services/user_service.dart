@@ -73,6 +73,43 @@ class UserService {
     await ApiClient.delete("/users/$userId/follow");
   }
 
+  // ---------- Blocchi e segnalazioni ----------
+
+  Future<void> block(String userId) async {
+    await ApiClient.post("/users/$userId/block");
+  }
+
+  Future<void> unblock(String userId) async {
+    await ApiClient.delete("/users/$userId/block");
+  }
+
+  Future<List<UserSummary>> blocked() async {
+    final data = await ApiClient.get("/users/me/blocks") as List;
+    return data.map((u) => UserSummary.fromJson(u as Map<String, dynamic>)).toList();
+  }
+
+  // type: LOG (recensione), COMMENT, USER. reason: SPOILER, OFFENSIVE, SPAM, OTHER
+  Future<void> report(String type, String targetId, String reason, {String? note}) async {
+    await ApiClient.post("/reports", body: {
+      "type": type,
+      "targetId": targetId,
+      "reason": reason,
+      if (note != null && note.trim().isNotEmpty) "note": note.trim(),
+    });
+  }
+
+  // ---------- Account ----------
+
+  // Tutti i propri dati (diario, recensioni, liste...) come documento JSON
+  Future<Map<String, dynamic>> exportData() async {
+    return await ApiClient.get("/users/me/export") as Map<String, dynamic>;
+  }
+
+  // Cancellazione definitiva: serve la password
+  Future<void> deleteAccount(String password) async {
+    await ApiClient.post("/users/me/delete", body: {"password": password});
+  }
+
   Future<Preferences> getPreferences() async {
     final data = await ApiClient.get("/users/me/preferences");
     return Preferences.fromJson(data as Map<String, dynamic>);
