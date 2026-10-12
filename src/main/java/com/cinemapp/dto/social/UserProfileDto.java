@@ -1,0 +1,25 @@
+package com.cinemapp.dto.social;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.util.List;
+import java.util.UUID;
+
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class UserProfileDto {
+    private UUID userId;
+    private String username;
+    private Integer filmCount;       // film diversi registrati
+    private Integer logCount;        // visioni totali (rewatch compresi)
+    private Integer reviewCount;     // log con recensione scritta
+    private Double averageRating;    // media dei voti, null se non ci sono voti
+    private Long likesReceived;      // somma dei Mi piace ricevuti sui post
+    private List<FeedPostDto> posts; // diario, dal più recente
+    private List<com.cinemapp.dto.watchlist.WatchlistItemDto> watchlist; // da vedere, dal più recente
+}

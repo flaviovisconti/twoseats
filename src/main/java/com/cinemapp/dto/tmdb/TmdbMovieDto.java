@@ -1,0 +1,42 @@
+package com.cinemapp.dto.tmdb;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@JsonIgnoreProperties(ignoreUnknown = true)
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class TmdbMovieDto {
+    private Long id;
+    private String title;
+    
+    @JsonProperty("poster_path")
+    private String posterPath;
+    
+    private String overview;
+    
+    @JsonProperty("release_date")
+    private String releaseDate;
+    
+    @JsonProperty("vote_average")
+    private Double voteAverage;
+
+    // Campi delle serie TV (TMDB usa nomi diversi dai film)
+    private String name;
+
+    @JsonProperty("first_air_date")
+    private String firstAirDate;
+
+    // Presente nelle liste miste (trending/all, search/multi): "movie", "tv" o "person"
+    @JsonProperty("media_type")
+    private String mediaType;
+
+    @JsonProperty("genre_ids")
+    private java.util.List<Integer> genreIds;
+}
