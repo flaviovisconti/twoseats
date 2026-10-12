@@ -505,7 +505,7 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
                     StarRating(rating: (average * 2).round() / 2, size: 18),
                     const SizedBox(width: 8),
                     Text(
-                      "${formatRating(double.parse(average.toStringAsFixed(1)))} su Cinemapp · "
+                      "${formatRating(double.parse(average.toStringAsFixed(1)))} su TwoSeats · "
                       "${reviews.length == 1 ? "1 visione" : "${reviews.length} visioni"}",
                       style: const TextStyle(
                         color: AppColors.textMuted,

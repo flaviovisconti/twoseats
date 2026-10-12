@@ -2,7 +2,7 @@
     <!-- Necessario per parlare con il backend anche nelle build di rilascio -->
     <uses-permission android:name="android.permission.INTERNET" />
     <application
-        android:label="Cinemapp"
+        android:label="TwoSeats"
         android:usesCleartextTraffic="true"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">

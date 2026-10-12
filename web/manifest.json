@@ -1,11 +1,11 @@
 {
-    "name": "cinemapp_mobile",
-    "short_name": "cinemapp_mobile",
+    "name": "TwoSeats",
+    "short_name": "TwoSeats",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#141210",
+    "theme_color": "#141210",
+    "description": "Il diario dei tuoi film e delle tue serie, e le serate da scegliere insieme.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

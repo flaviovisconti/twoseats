@@ -65,9 +65,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       final data = await _userService.exportData();
       final bytes = utf8.encode(const JsonEncoder.withIndent("  ").convert(data));
-      final file = XFile.fromData(bytes, mimeType: "application/json", name: "cinemapp-i-miei-dati.json");
+      final file = XFile.fromData(bytes, mimeType: "application/json", name: "twoseats-i-miei-dati.json");
       if (kIsWeb) {
-        await file.saveTo("cinemapp-i-miei-dati.json");
+        await file.saveTo("twoseats-i-miei-dati.json");
         if (mounted) _snack("File salvato nei download.");
       } else {
         await Share.shareXFiles([file]);
@@ -195,7 +195,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onTap: _exporting ? null : _exportData,
           ),
           _tile(Icons.privacy_tip_outlined, "Informativa sulla privacy", _openPrivacy),
-          _section("Cinemapp"),
+          _section("TwoSeats"),
           _tile(Icons.info_outline_rounded, "Informazioni e fonti dei dati", () {
             Navigator.push(context, MaterialPageRoute(builder: (_) => const AboutScreen()));
           }),

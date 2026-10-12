@@ -104,7 +104,7 @@ class _MatchLobbyScreenState extends State<MatchLobbyScreen> {
   }
 
   void _shareOnWhatsApp() {
-    final text = "Scegliamo insieme cosa guardare su Cinemapp: entra nella stanza ${spacedCode(widget.roomCode)} → $_link";
+    final text = "Scegliamo insieme cosa guardare su TwoSeats: entra nella stanza ${spacedCode(widget.roomCode)} → $_link";
     launchUrl(
       Uri.parse("https://wa.me/?text=${Uri.encodeComponent(text)}"),
       mode: LaunchMode.externalApplication,

@@ -5,11 +5,11 @@ import '../config/api_config.dart';
 import 'api_client.dart';
 
 // Un avviso: un'azione di un'altra persona (Mi piace, commento, nuovo follower,
-// scelta del Match) oppure un avviso di Cinemapp (titolo arrivato su un abbonamento, nuova stagione)
+// scelta del Match) oppure un avviso di TwoSeats (titolo arrivato su un abbonamento, nuova stagione)
 class AppNotification {
   final String id;
   final String type; // LIKE, COMMENT, FOLLOW, AVAILABLE, NEW_SEASON, MATCH_PICK
-  final String? actorId; // null negli avvisi di Cinemapp
+  final String? actorId; // null negli avvisi di TwoSeats
   final String? actorUsername;
   final String? tmdbId;
   final String? mediaType;

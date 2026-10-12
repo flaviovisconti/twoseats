@@ -45,12 +45,12 @@ class _YearRecapScreenState extends State<YearRecapScreen> {
       MaterialPageRoute(
         builder: (_) => SharePreviewScreen(
           card: RecapShareCard(recap: recap),
-          fileName: "cinemapp-${recap.year}.png",
+          fileName: "twoseats-${recap.year}.png",
           imageUrls: [
             for (final t in recap.topRated.take(3))
               if (t.posterPath != null) "https://image.tmdb.org/t/p/w342${t.posterPath}",
           ],
-          shareText: "Il mio ${recap.year} su Cinemapp",
+          shareText: "Il mio ${recap.year} su TwoSeats",
         ),
       ),
     );

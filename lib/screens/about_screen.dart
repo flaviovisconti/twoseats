@@ -19,7 +19,7 @@ class AboutScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
         children: [
-          Text("Cinemapp", style: AppText.display(36)),
+          Text("TwoSeats", style: AppText.display(36)),
           const Text("Versione $version", style: TextStyle(color: AppColors.textFaint)),
           const SizedBox(height: 12),
           const Text(
@@ -65,7 +65,7 @@ class AboutScreen extends StatelessWidget {
             child: TextButton(
               onPressed: () => showLicensePage(
                 context: context,
-                applicationName: "Cinemapp",
+                applicationName: "TwoSeats",
                 applicationVersion: version,
               ),
               child: const Text("Licenze del software e dei caratteri"),

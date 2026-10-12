@@ -91,7 +91,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text("Cinemapp"),
+        title: const Text("TwoSeats"),
         actions: [
           // Campanella con il numero di notifiche non lette
           ValueListenableBuilder<int>(

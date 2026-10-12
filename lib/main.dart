@@ -52,11 +52,11 @@ class MyApp extends StatelessWidget {
     return ChangeNotifierProvider.value(
       value: auth,
       child: MaterialApp(
-        title: "Cinemapp",
+        title: "TwoSeats",
         debugShowCheckedModeBanner: false,
         navigatorKey: navigatorKey,
         scaffoldMessengerKey: messengerKey,
-        // Cinemapp si usa la sera, a luci basse: il tema è solo scuro
+        // TwoSeats si usa la sera, a luci basse: il tema è solo scuro
         theme: AppTheme.dark(),
         themeMode: ThemeMode.dark,
         home: loggedIn ? const MainScreen() : const LoginScreen(),

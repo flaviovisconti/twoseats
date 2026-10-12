@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Bozza A: due poltrone viste di fronte, con il bracciolo in comune -->
+  <rect width="1024" height="1024" fill="#141210"/>
+  <g fill="#F2A93B">
+    <rect x="232" y="250" width="240" height="330" rx="70"/>
+    <rect x="552" y="250" width="240" height="330" rx="70"/>
+  </g>
+  <g fill="#C9822A">
+    <rect x="222" y="540" width="260" height="140" rx="40"/>
+    <rect x="542" y="540" width="260" height="140" rx="40"/>
+  </g>
+  <g fill="#F2E6D3">
+    <rect x="162" y="470" width="56" height="250" rx="28"/>
+    <rect x="484" y="470" width="56" height="250" rx="28"/>
+    <rect x="806" y="470" width="56" height="250" rx="28"/>
+  </g>
+  <rect x="200" y="700" width="624" height="44" rx="22" fill="#F2E6D3"/>
+  <g fill="#F2E6D3">
+    <rect x="250" y="730" width="44" height="80" rx="16"/>
+    <rect x="730" y="730" width="44" height="80" rx="16"/>
+  </g>
+</svg>

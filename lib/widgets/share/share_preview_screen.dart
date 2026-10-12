@@ -205,7 +205,7 @@ class ShareBackdrop extends StatelessWidget {
   }
 }
 
-// Firma in basso: "@utente su Cinemapp"
+// Firma in basso: "@utente su TwoSeats"
 class ShareSignature extends StatelessWidget {
   final String username;
 
@@ -222,7 +222,7 @@ class ShareSignature extends StatelessWidget {
             style: const TextStyle(color: AppColors.textMuted, fontWeight: FontWeight.w600, fontSize: 13),
           ),
         ),
-        Text("Cinemapp", style: AppText.display(18).copyWith(color: AppColors.accent)),
+        Text("TwoSeats", style: AppText.display(18).copyWith(color: AppColors.accent)),
       ],
     );
   }

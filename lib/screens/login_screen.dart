@@ -64,7 +64,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return AuthLayout(
-      title: "Cinemapp",
+      title: "TwoSeats",
       subtitle: "Il diario dei tuoi film e le serate da scegliere insieme.",
       children: [
         TextField(
