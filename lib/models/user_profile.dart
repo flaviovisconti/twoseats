@@ -1,6 +1,57 @@
 import 'feed_post.dart';
 import 'movie.dart';
 
+class NamedCount {
+  final String name;
+  final int count;
+
+  NamedCount(this.name, this.count);
+
+  static NamedCount? fromJson(dynamic json) {
+    if (json is! Map<String, dynamic>) return null;
+    return NamedCount(json["name"] as String? ?? "", (json["count"] as num?)?.toInt() ?? 0);
+  }
+}
+
+class MonthCount {
+  final String month; // "2026-05"
+  final String label; // "mag"
+  final int count;
+
+  MonthCount(this.month, this.label, this.count);
+}
+
+// Statistiche del profilo calcolate dal diario
+class ProfileStats {
+  final int totalMinutes;
+  final List<NamedCount> topGenres;
+  final List<MonthCount> lastMonths;
+  final NamedCount? topDirector;
+
+  ProfileStats({
+    required this.totalMinutes,
+    required this.topGenres,
+    required this.lastMonths,
+    this.topDirector,
+  });
+
+  factory ProfileStats.fromJson(Map<String, dynamic> json) => ProfileStats(
+        totalMinutes: (json["totalMinutes"] as num?)?.toInt() ?? 0,
+        topGenres: (json["topGenres"] as List<dynamic>? ?? [])
+            .map(NamedCount.fromJson)
+            .whereType<NamedCount>()
+            .toList(),
+        lastMonths: (json["lastMonths"] as List<dynamic>? ?? [])
+            .map((m) => MonthCount(
+                  m["month"] as String? ?? "",
+                  m["label"] as String? ?? "",
+                  (m["count"] as num?)?.toInt() ?? 0,
+                ))
+            .toList(),
+        topDirector: NamedCount.fromJson(json["topDirector"]),
+      );
+}
+
 class UserProfile {
   final String userId;
   final String username;
@@ -11,6 +62,10 @@ class UserProfile {
   final int likesReceived;
   final List<FeedPost> posts;
   final List<Movie> watchlist; // da vedere, dal più recente
+  final int followers;
+  final int following;
+  final bool followedByMe;
+  final ProfileStats? stats;
 
   UserProfile({
     required this.userId,
@@ -22,6 +77,10 @@ class UserProfile {
     required this.likesReceived,
     required this.posts,
     required this.watchlist,
+    this.followers = 0,
+    this.following = 0,
+    this.followedByMe = false,
+    this.stats,
   });
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
@@ -39,6 +98,12 @@ class UserProfile {
       posts: posts
           .map((p) => FeedPost.fromJson(p as Map<String, dynamic>))
           .toList(),
+      followers: (json["followers"] as num?)?.toInt() ?? 0,
+      following: (json["following"] as num?)?.toInt() ?? 0,
+      followedByMe: json["followedByMe"] as bool? ?? false,
+      stats: json["stats"] is Map<String, dynamic>
+          ? ProfileStats.fromJson(json["stats"] as Map<String, dynamic>)
+          : null,
       watchlist: watchlist.map((w) {
         final item = w as Map<String, dynamic>;
         return Movie(

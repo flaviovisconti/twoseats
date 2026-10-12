@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../config/genres.dart';
 import '../models/movie.dart';
+import '../services/user_service.dart';
+import '../widgets/ui/common.dart';
 import '../services/movie_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui/poster_image.dart';
@@ -17,26 +20,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final PageController _pageController = PageController();
   int _currentStep = 0;
 
-  final List<String> _genres = [
-    "Azione",
-    "Commedia",
-    "Drammatico",
-    "Animazione",
-    "Horror",
-    "Fantascienza",
-    "Thriller",
-    "Romantico",
-    "Documentario",
-    "Fantasy",
-  ];
-  final Set<String> _selectedGenres = {};
+  final Set<int> _selectedGenres = {};
 
   final TextEditingController _searchController = TextEditingController();
   final MovieService _movieService = MovieService();
   Timer? _debounce;
   bool _isSearching = false;
   List<Movie> _searchResults = [];
-  final Map<String, bool?> _ratings = {}; // true = mi piace, false = no
+  final Map<String, bool?> _ratings = {}; // "movie:123" -> true = mi piace, false = no
+  bool _saving = false;
 
   // Ricerca vera su TMDB, con una piccola attesa mentre si scrive
   void _search(String query) {
@@ -67,10 +59,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     setState(() => _currentStep = 1);
   }
 
-  void _completeProfile() {
-    debugPrint("Generi selezionati: $_selectedGenres");
-    debugPrint("Valutazioni: $_ratings");
-
+  // Salva generi e titoli scelti: servono ai consigli finché ci sono pochi voti.
+  // Se il salvataggio non riesce si entra comunque: si possono cambiare dal profilo
+  Future<void> _completeProfile() async {
+    setState(() => _saving = true);
+    try {
+      await UserService().savePreferences(
+        genreIds: _selectedGenres.toList(),
+        liked: _ratings.entries.where((e) => e.value == true).map((e) => e.key).toList(),
+        disliked: _ratings.entries.where((e) => e.value == false).map((e) => e.key).toList(),
+      );
+    } catch (_) {
+      // Preferenze non salvate: non blocco l'ingresso
+    }
+    if (!mounted) return;
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(builder: (_) => const MainScreen()),
@@ -161,10 +163,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               child: Wrap(
                 spacing: 10,
                 runSpacing: 10,
-                children: _genres.map((genre) {
-                  final bool selected = _selectedGenres.contains(genre);
+                children: appGenres.map((genre) {
+                  final bool selected = _selectedGenres.contains(genre.id);
                   return FilterChip(
-                    label: Text(genre),
+                    label: Text(genre.name),
                     selected: selected,
                     showCheckmark: false,
                     labelStyle: TextStyle(
@@ -177,9 +179,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     onSelected: (value) {
                       setState(() {
                         if (value) {
-                          _selectedGenres.add(genre);
+                          _selectedGenres.add(genre.id);
                         } else {
-                          _selectedGenres.remove(genre);
+                          _selectedGenres.remove(genre.id);
                         }
                       });
                     },
@@ -241,7 +243,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         itemCount: _searchResults.length,
                         itemBuilder: (context, index) {
                           final movie = _searchResults[index];
-                          final bool? rating = _ratings[movie.id];
+                          final bool? rating = _ratings["${movie.mediaType}:${movie.id}"];
 
                           return Padding(
                             padding: const EdgeInsets.symmetric(vertical: 6),
@@ -276,7 +278,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                     color: AppColors.accent,
                                   ),
                                   onPressed: () {
-                                    setState(() => _ratings[movie.id] = true);
+                                    setState(() => _ratings["${movie.mediaType}:${movie.id}"] = true);
                                   },
                                 ),
                                 IconButton(
@@ -288,7 +290,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                     color: AppColors.textPrimary,
                                   ),
                                   onPressed: () {
-                                    setState(() => _ratings[movie.id] = false);
+                                    setState(() => _ratings["${movie.mediaType}:${movie.id}"] = false);
                                   },
                                 ),
                               ],
@@ -300,9 +302,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
-            child: FilledButton(
+            child: LoadingFilledButton(
+              label: "Inizia",
+              isLoading: _saving,
               onPressed: _completeProfile,
-              child: const Text("Inizia"),
             ),
           ),
           const SizedBox(height: 24),

@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Necessario per parlare con il backend anche nelle build di rilascio -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
-        android:label="cinemapp_mobile"
+        android:label="Cinemapp"
+        android:usesCleartextTraffic="true"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

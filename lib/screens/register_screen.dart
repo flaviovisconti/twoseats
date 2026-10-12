@@ -73,7 +73,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           textInputAction: TextInputAction.next,
           decoration: const InputDecoration(
             labelText: "Username",
-            helperText: "È il nome che vedranno gli altri nel feed",
+            helperText: "Da 3 a 30 caratteri: è il nome che vedranno gli altri",
           ),
         ),
         const SizedBox(height: 16),
@@ -91,7 +91,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
           autofillHints: const [AutofillHints.newPassword],
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => _handleRegister(),
-          decoration: const InputDecoration(labelText: "Password"),
+          decoration: const InputDecoration(
+            labelText: "Password",
+            helperText: "Almeno 8 caratteri",
+          ),
         ),
         const SizedBox(height: 24),
         if (_errorMessage != null) FormErrorText(_errorMessage!),

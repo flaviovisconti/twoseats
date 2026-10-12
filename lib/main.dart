@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'providers/auth_provider.dart';
 import 'screens/login_screen.dart';
@@ -13,6 +14,8 @@ final GlobalKey<ScaffoldMessengerState> messengerKey = GlobalKey<ScaffoldMesseng
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // I caratteri sono inclusi negli asset: niente download all'avvio
+  GoogleFonts.config.allowRuntimeFetching = false;
 
   final auth = AuthProvider();
   final loggedIn = await auth.restoreSession();

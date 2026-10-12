@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import '../models/home_section.dart';
 import '../services/movie_service.dart';
+import '../services/notification_service.dart';
 import '../services/watchlist_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui/common.dart';
 import '../widgets/ui/poster_tile.dart';
 import '../widgets/ui/skeleton.dart';
+import 'notifications_screen.dart';
 
 // Home di scoperta: righe di locandine da scorrere, filtrabili per film e serie TV
 class HomeScreen extends StatefulWidget {
@@ -84,6 +86,27 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text("Cinemapp"),
+        actions: [
+          // Campanella con il numero di notifiche non lette
+          ValueListenableBuilder<int>(
+            valueListenable: NotificationService.unread,
+            builder: (context, unread, _) => IconButton(
+              tooltip: unread == 0 ? "Notifiche" : "Notifiche, $unread non lette",
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+              ),
+              icon: Badge(
+                isLabelVisible: unread > 0,
+                backgroundColor: AppColors.accent,
+                textColor: AppColors.onAccent,
+                label: Text(unread > 99 ? "99+" : "$unread"),
+                child: const Icon(Icons.notifications_none_rounded),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(56),
           child: Padding(

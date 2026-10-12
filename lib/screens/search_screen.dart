@@ -8,6 +8,8 @@ import '../widgets/ui/poster_image.dart';
 import '../widgets/ui/pressable.dart';
 import '../widgets/ui/skeleton.dart';
 import 'movie_details_screen.dart';
+import 'user_profile_screen.dart';
+import '../services/user_service.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
@@ -22,6 +24,11 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Timer? _debounce;
   List<Movie> _results = [];
+  List<UserSummary> _people = [];
+  final UserService _userService = UserService();
+
+  // false = film e serie, true = persone
+  bool _searchPeople = false;
   bool _isLoading = false;
   bool _hasSearched = false;
   String? _errorMessage;
@@ -50,17 +57,28 @@ class _SearchScreenState extends State<SearchScreen> {
       _errorMessage = null;
     });
 
+    final people = _searchPeople;
     try {
-      final results = await _movieService.searchMovies(query.trim());
-      if (!mounted) return;
-      setState(() {
-        _results = results;
-        _isLoading = false;
-      });
+      if (people) {
+        final found = await _userService.search(query.trim());
+        // Una risposta arrivata dopo che si è cambiato testo o modalità va ignorata
+        if (!mounted || _searchController.text.trim() != query.trim() || _searchPeople != people) return;
+        setState(() {
+          _people = found;
+          _isLoading = false;
+        });
+      } else {
+        final results = await _movieService.searchMovies(query.trim());
+        if (!mounted || _searchController.text.trim() != query.trim() || _searchPeople != people) return;
+        setState(() {
+          _results = results;
+          _isLoading = false;
+        });
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = e.toString();
+        _errorMessage = friendlyError(e);
         _isLoading = false;
       });
     }
@@ -89,7 +107,7 @@ class _SearchScreenState extends State<SearchScreen> {
               },
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
-                hintText: "Film o serie TV",
+                hintText: _searchPeople ? "Username" : "Film o serie TV",
                 prefixIcon: const Icon(Icons.search_rounded),
                 suffixIcon: _searchController.text.isEmpty
                     ? null
@@ -104,7 +122,30 @@ class _SearchScreenState extends State<SearchScreen> {
               ),
             ),
           ),
-          Expanded(child: _buildBody()),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: false, label: Text("Titoli"), icon: Icon(Icons.movie_outlined)),
+                  ButtonSegment(value: true, label: Text("Persone"), icon: Icon(Icons.people_outline_rounded)),
+                ],
+                selected: {_searchPeople},
+                showSelectedIcon: false,
+                onSelectionChanged: (value) {
+                  setState(() => _searchPeople = value.first);
+                  _performSearch(_searchController.text);
+                },
+                style: SegmentedButton.styleFrom(
+                  selectedBackgroundColor: AppColors.accent,
+                  selectedForegroundColor: AppColors.onAccent,
+                  side: const BorderSide(color: AppColors.line),
+                ),
+              ),
+            ),
+          ),
+          Expanded(child: _searchPeople ? _buildPeople() : _buildBody()),
         ],
       ),
     );
@@ -234,6 +275,69 @@ class _SearchScreenState extends State<SearchScreen> {
               ],
             ),
           ),
+        );
+      },
+    );
+  }
+
+  Widget _buildPeople() {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_errorMessage != null) {
+      return Center(
+        child: MessageState(
+          icon: Icons.cloud_off_rounded,
+          title: "Ricerca non riuscita",
+          message: _errorMessage,
+          actionLabel: "Riprova",
+          onAction: () => _performSearch(_searchController.text),
+          isError: true,
+        ),
+      );
+    }
+    if (!_hasSearched || _searchController.text.trim().length < 2) {
+      return const Center(
+        child: MessageState(
+          icon: Icons.people_outline_rounded,
+          title: "Trova persone",
+          message: "Cerca uno username (almeno 2 lettere) per vedere il suo profilo e seguirlo.",
+        ),
+      );
+    }
+    if (_people.isEmpty) {
+      return const Center(
+        child: MessageState(icon: Icons.search_off_rounded, title: "Nessuna persona trovata"),
+      );
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.only(bottom: 16),
+      itemCount: _people.length,
+      itemBuilder: (context, index) {
+        final person = _people[index];
+        return ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          leading: UserAvatar(username: person.username, size: 40),
+          title: Text(
+            person.username,
+            style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w700),
+          ),
+          subtitle: person.followedByMe
+              ? const Text("Lo segui", style: TextStyle(color: AppColors.accent))
+              : null,
+          trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textFaint),
+          onTap: () async {
+            FocusScope.of(context).unfocus();
+            await Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => UserProfileScreen(userId: person.id, initialUsername: person.username),
+              ),
+            );
+            // Al ritorno potrebbe averlo seguito o smesso di seguire
+            if (mounted) _performSearch(_searchController.text);
+          },
         );
       },
     );

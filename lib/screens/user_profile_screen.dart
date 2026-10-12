@@ -4,10 +4,13 @@ import '../models/user_profile.dart';
 import '../providers/auth_provider.dart';
 import '../services/notification_service.dart';
 import '../services/social_service.dart';
+import '../services/user_service.dart';
 import '../services/watchlist_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/feed_post_card.dart';
 import '../widgets/ui/common.dart';
+import '../widgets/ui/genre_preferences_sheet.dart';
+import '../widgets/ui/monthly_bars.dart';
 import '../widgets/ui/poster_tile.dart';
 import '../widgets/ui/poster_tint.dart';
 import '../widgets/ui/skeleton.dart';
@@ -34,6 +37,7 @@ class UserProfileScreen extends StatefulWidget {
 
 class _UserProfileScreenState extends State<UserProfileScreen> {
   final SocialService _socialService = SocialService();
+  final UserService _userService = UserService();
   late Future<UserProfile> _profileFuture;
 
   String? get _viewerId => context.read<AuthProvider>().user?["id"]?.toString();
@@ -103,6 +107,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         actions: [
           if (_isOwnProfile)
             IconButton(
+              icon: const Icon(Icons.tune_rounded),
+              tooltip: "Generi preferiti",
+              onPressed: _openPreferences,
+            ),
+          if (_isOwnProfile)
+            IconButton(
               icon: const Icon(Icons.logout_rounded),
               tooltip: "Esci",
               onPressed: _logout,
@@ -152,6 +162,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   builder: (context, tint) => _buildHeader(profile, tint),
                 ),
                 _buildWatchlist(profile),
+                if (profile.stats != null && profile.logCount > 0)
+                  _buildStats(profile.stats!),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 28, 20, 14),
                   child: Text("Diario", style: AppText.display(22)),
@@ -238,9 +250,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      profile.logCount == 1
-                          ? "1 visione registrata"
-                          : "${profile.logCount} visioni registrate",
+                      "${profile.followers} follower · ${profile.following} seguiti",
                       style: const TextStyle(
                         color: AppColors.textMuted,
                         fontFeatures: AppText.tabular,
@@ -251,6 +261,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               ),
             ],
           ),
+          if (!_isOwnProfile) ...[
+            const SizedBox(height: 16),
+            _buildFollowButton(profile),
+          ],
           const SizedBox(height: 24),
           Row(
             children: [
@@ -275,6 +289,150 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               ),
             ],
           ),
+        ],
+      ),
+    );
+  }
+
+  // ---------- Segui ----------
+
+  // null = vale quello che dice il server; altrimenti la scelta appena fatta
+  bool? _followOverride;
+  bool _followBusy = false;
+
+  Widget _buildFollowButton(UserProfile profile) {
+    final following = _followOverride ?? profile.followedByMe;
+    return SizedBox(
+      width: double.infinity,
+      height: 44,
+      child: following
+          ? OutlinedButton.icon(
+              onPressed: _followBusy ? null : () => _toggleFollow(true),
+              icon: const Icon(Icons.check_rounded, size: 18),
+              label: const Text("Segui già"),
+            )
+          : FilledButton.icon(
+              onPressed: _followBusy ? null : () => _toggleFollow(false),
+              icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+              label: const Text("Segui"),
+            ),
+    );
+  }
+
+  Future<void> _toggleFollow(bool currentlyFollowing) async {
+    setState(() {
+      _followOverride = !currentlyFollowing;
+      _followBusy = true;
+    });
+    try {
+      if (currentlyFollowing) {
+        await _userService.unfollow(widget.userId);
+      } else {
+        await _userService.follow(widget.userId);
+      }
+      await _refresh();
+      if (mounted) setState(() => _followOverride = null);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _followOverride = currentlyFollowing);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
+    } finally {
+      if (mounted) setState(() => _followBusy = false);
+    }
+  }
+
+  // ---------- Preferenze ----------
+
+  Future<void> _openPreferences() async {
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const GenrePreferencesSheet(),
+    );
+    if (saved == true && mounted) {
+      // I generi cambiano i consigli della Home
+      WatchlistService.changes.value++;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Generi salvati: i consigli si aggiornano.")),
+      );
+    }
+  }
+
+  // ---------- Statistiche ----------
+
+  Widget _buildStats(ProfileStats stats) {
+    final hours = stats.totalMinutes ~/ 60;
+    final minutes = stats.totalMinutes % 60;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 28, 20, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text("In numeri", style: AppText.display(22)),
+          const SizedBox(height: 16),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _BigFigure(
+                  value: stats.totalMinutes == 0
+                      ? "-"
+                      : minutes == 0
+                          ? "$hours h"
+                          : "$hours h $minutes min",
+                  label: "di film guardati",
+                ),
+              ),
+              if (stats.topDirector != null)
+                Expanded(
+                  child: _BigFigure(
+                    value: stats.topDirector!.name,
+                    label: "il regista che guardi di più (${stats.topDirector!.count} film)",
+                    small: true,
+                  ),
+                ),
+            ],
+          ),
+          if (stats.topGenres.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            const Text(
+              "Generi preferiti",
+              style: TextStyle(color: AppColors.textMuted, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final g in stats.topGenres)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: const ShapeDecoration(
+                      color: AppColors.surfaceHigh,
+                      shape: StadiumBorder(side: BorderSide(color: AppColors.line)),
+                    ),
+                    child: Text(
+                      "${g.name} · ${g.count}",
+                      style: const TextStyle(
+                        color: AppColors.textBody,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: AppText.tabular,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          if (stats.lastMonths.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            const Text(
+              "Visioni negli ultimi 6 mesi",
+              style: TextStyle(color: AppColors.textMuted, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 12),
+            MonthlyBars(months: stats.lastMonths),
+          ],
         ],
       ),
     );
@@ -352,6 +510,34 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       message: _isOwnProfile
           ? "Cerca un film dalla scheda Cerca e registra la tua prima visione."
           : "Non ha ancora registrato nessun film.",
+    );
+  }
+}
+
+class _BigFigure extends StatelessWidget {
+  final String value;
+  final String label;
+  final bool small;
+
+  const _BigFigure({required this.value, required this.label, this.small = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            value,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.display(small ? 20 : 28).copyWith(fontFeatures: AppText.tabular),
+          ),
+          const SizedBox(height: 4),
+          Text(label, style: const TextStyle(color: AppColors.textFaint, fontSize: 12)),
+        ],
+      ),
     );
   }
 }
