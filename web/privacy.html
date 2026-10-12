@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TwoSeats · Informativa sulla privacy</title>
-  <!-- BOZZA: da completare (parti tra [parentesi quadre]) e da far controllare prima di pubblicare l'app -->
+  <!-- Da far rileggere prima della pubblicazione sugli store; quando si sceglie il server, scriverne il nome in "Con chi li condividiamo" -->
   <style>
     :root { color-scheme: dark; }
     body {
@@ -18,22 +18,19 @@
     a { color: #F2A93B; }
     ul { padding-left: 20px; }
     li { margin: 4px 0; }
-    .todo { background: #2F2A25; border-left: 3px solid #F2A93B; padding: 10px 14px; border-radius: 6px; }
   </style>
 </head>
 <body>
 <main>
   <h1>Informativa sulla privacy</h1>
-  <p class="meta">Ultimo aggiornamento: [data]</p>
-
-  <p class="todo">Bozza. Completa le parti tra parentesi quadre e falla controllare prima della pubblicazione.</p>
+  <p class="meta">Ultimo aggiornamento: 13 ottobre 2026</p>
 
   <p>Questa informativa spiega quali dati raccoglie TwoSeats, perché, con chi li condivide e quali diritti hai,
     secondo il Regolamento europeo 2016/679 (GDPR).</p>
 
   <h2>Chi è il titolare</h2>
-  <p>[Nome e cognome o ragione sociale], [indirizzo]. Per qualsiasi domanda sui tuoi dati scrivi a
-    <a href="mailto:[email di contatto]">[email di contatto]</a>.</p>
+  <p>Flavio Visconti, che sviluppa e gestisce TwoSeats come privato. Per qualsiasi domanda sui tuoi dati
+    o per esercitare i tuoi diritti scrivi a <a href="mailto:privacy@twoseatsapp.com">privacy@twoseatsapp.com</a>.</p>
 
   <h2>Quali dati raccogliamo</h2>
   <ul>
@@ -67,20 +64,26 @@
 
   <h2>Con chi li condividiamo</h2>
   <ul>
-    <li><strong>[Fornitore del server]</strong>, che ospita il backend di TwoSeats ([paese]).</li>
-    <li><strong>Neon</strong>, che ospita il database PostgreSQL ([regione, preferibilmente nell'Unione europea]).</li>
+    <li><strong>Il fornitore del server</strong> che ospita il backend di TwoSeats, nell'Unione europea.</li>
+    <li><strong>Neon</strong>, che ospita il database PostgreSQL. I dati sono conservati a Francoforte, in Germania
+      (Amazon Web Services, regione eu-central-1).</li>
+    <li><strong>Cloudflare</strong>, che gestisce il dominio twoseatsapp.com e la connessione protetta (HTTPS):
+      le richieste tra l'app e il server passano dalla sua rete, che quindi vede il tuo indirizzo IP.</li>
     <li><strong>The Movie Database (TMDB)</strong>: il nostro server chiede a TMDB i dati dei titoli senza
       inviare dati personali. Le locandine però vengono caricate dal tuo dispositivo direttamente dai server
       di TMDB, che quindi ricevono il tuo indirizzo IP, anche fuori dall'Unione europea.</li>
     <li>Le informazioni su dove vedere i titoli sono di <strong>JustWatch</strong> e arrivano tramite TMDB:
       a JustWatch non inviamo dati.</li>
   </ul>
+  <p>Neon e Cloudflare sono società con sede negli Stati Uniti: eventuali trasferimenti di dati fuori
+    dall'Unione europea avvengono con le garanzie previste dal GDPR (EU-US Data Privacy Framework o clausole
+    contrattuali standard della Commissione europea).</p>
   <p>Se usi "Condividi" o l'invito al Match via WhatsApp, i contenuti condivisi passano all'app che scegli,
     secondo le sue regole.</p>
 
   <h2>Per quanto tempo</h2>
   <p>Finché il tuo account esiste. Se lo elimini, i tuoi dati vengono cancellati subito dal database;
-    le copie di sicurezza vengono sovrascritte entro [numero] giorni. Le segnalazioni che hai inviato restano,
+    le copie di sicurezza del database vengono sovrascritte entro 7 giorni. Le segnalazioni che hai inviato restano,
     senza il tuo nome, per gestire eventuali abusi.</p>
 
   <h2>I tuoi diritti</h2>
@@ -99,7 +102,7 @@
 
   <h2>Sicurezza</h2>
   <p>Le password sono cifrate e l'accesso ai dati avviene solo con il tuo codice di accesso personale.
-    [Le comunicazioni tra app e server sono protette con HTTPS.]</p>
+    Le comunicazioni tra app e server sono protette con HTTPS.</p>
 
   <h2>Modifiche</h2>
   <p>Se cambiamo questa informativa aggiorniamo la data in alto e, per i cambiamenti importanti,
