@@ -15,4 +15,5 @@ public class AuthResponse {
     private UUID id;
     private String username;
     private String email;
+    private String token; // da mandare come "Authorization: Bearer <token>" in ogni chiamata
 }

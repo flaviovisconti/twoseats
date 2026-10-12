@@ -4,6 +4,8 @@ import com.cinemapp.dto.watchlist.WatchlistItemDto;
 import com.cinemapp.dto.watchlist.WatchlistRequest;
 import com.cinemapp.dto.watchlist.WatchlistStatus;
 import com.cinemapp.service.WatchlistService;
+import com.cinemapp.security.AuthFilter;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -28,25 +30,27 @@ public class WatchlistController {
         return ResponseEntity.ok(watchlistService.getWatchlist(userId));
     }
 
-    @GetMapping("/api/watchlist/{user_id}/{type}/{tmdb_id}")
+    // "Questo titolo è nella MIA lista?"
+    @GetMapping("/api/watchlist/status/{type}/{tmdb_id}")
     public ResponseEntity<WatchlistStatus> contains(
-            @PathVariable("user_id") UUID userId,
             @PathVariable("type") String type,
-            @PathVariable("tmdb_id") String tmdbId) {
-        return ResponseEntity.ok(new WatchlistStatus(watchlistService.contains(userId, type, tmdbId)));
+            @PathVariable("tmdb_id") String tmdbId,
+            @RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        return ResponseEntity.ok(new WatchlistStatus(watchlistService.contains(me, type, tmdbId)));
     }
 
     @PostMapping("/api/watchlist")
-    public ResponseEntity<WatchlistItemDto> add(@RequestBody WatchlistRequest request) {
+    public ResponseEntity<WatchlistItemDto> add(@RequestBody WatchlistRequest request, @RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        request.setUserId(me);
         return ResponseEntity.ok(watchlistService.add(request));
     }
 
-    @DeleteMapping("/api/watchlist/{user_id}/{type}/{tmdb_id}")
+    @DeleteMapping("/api/watchlist/{type}/{tmdb_id}")
     public ResponseEntity<Void> remove(
-            @PathVariable("user_id") UUID userId,
             @PathVariable("type") String type,
-            @PathVariable("tmdb_id") String tmdbId) {
-        watchlistService.remove(userId, type, tmdbId);
+            @PathVariable("tmdb_id") String tmdbId,
+            @RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        watchlistService.remove(me, type, tmdbId);
         return ResponseEntity.noContent().build();
     }
 }

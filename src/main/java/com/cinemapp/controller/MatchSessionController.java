@@ -10,6 +10,9 @@ import com.cinemapp.entity.User;
 import com.cinemapp.repository.MatchSessionRepository;
 import com.cinemapp.repository.UserRepository;
 import com.cinemapp.service.TmdbService;
+import com.cinemapp.security.AuthFilter;
+import org.springframework.web.bind.annotation.RequestAttribute;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -37,8 +40,8 @@ public class MatchSessionController {
     private static final SecureRandom RANDOM = new SecureRandom();
 
     @PostMapping("/api/match/create")
-    public ResponseEntity<RoomResponse> createRoom(@RequestBody RoomRequest request) {
-        User user1 = findUser(request.getUserId());
+    public ResponseEntity<RoomResponse> createRoom(@RequestBody RoomRequest request, @RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        User user1 = findUser(me);
 
         String roomCode = generateRoomCode();
 
@@ -62,11 +65,11 @@ public class MatchSessionController {
     }
 
     @PostMapping("/api/match/join")
-    public ResponseEntity<RoomResponse> joinRoom(@RequestBody JoinRoomRequest request) {
+    public ResponseEntity<RoomResponse> joinRoom(@RequestBody JoinRoomRequest request, @RequestAttribute(AuthFilter.USER_ID) UUID me) {
         MatchSession session = matchSessionRepository.findByRoomCode(request.getRoomCode())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Stanza non trovata"));
 
-        User user = findUser(request.getUserId());
+        User user = findUser(me);
 
         boolean isCreator = session.getUser1().getId().equals(user.getId());
         boolean isPartner = session.getUser2() != null && session.getUser2().getId().equals(user.getId());

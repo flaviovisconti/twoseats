@@ -6,6 +6,8 @@ import com.cinemapp.dto.tmdb.TmdbMovieDto;
 import com.cinemapp.dto.tmdb.TmdbSearchResponseDto;
 import com.cinemapp.service.HomeService;
 import com.cinemapp.service.TmdbService;
+import com.cinemapp.security.AuthFilter;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -28,9 +30,9 @@ public class HomeController {
     // type: "all" (predefinito), "movie" o "tv"
     @GetMapping("/api/home")
     public ResponseEntity<List<HomeSectionDto>> getHome(
-            @RequestParam(required = false) UUID userId,
+            @RequestAttribute(AuthFilter.USER_ID) UUID me,
             @RequestParam(defaultValue = "all") String type) {
-        return ResponseEntity.ok(homeService.buildHome(userId, normalizeFilter(type)));
+        return ResponseEntity.ok(homeService.buildHome(me, normalizeFilter(type)));
     }
 
     // Ricerca unica di film e serie TV

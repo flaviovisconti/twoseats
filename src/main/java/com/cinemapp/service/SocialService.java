@@ -50,13 +50,7 @@ public class SocialService {
     private final WatchlistItemRepository watchlistItemRepository;
     private final WatchlistService watchlistService;
 
-    // ---------- Feed ----------
-
-    // currentUserId è opzionale: serve solo per calcolare likedByMe
-    @Transactional
-    public List<FeedPostDto> getFeed(UUID currentUserId) {
-        return toPosts(movieLogRepository.findFeed(), currentUserId);
-    }
+    // ---------- Recensioni ----------
 
     // Recensioni di un singolo film o serie, per la sua scheda: prima quelle con più
     // interazioni (Mi piace + commenti); a parità, la più recente. La query le restituisce

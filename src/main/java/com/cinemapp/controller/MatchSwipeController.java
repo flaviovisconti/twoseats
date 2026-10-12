@@ -8,6 +8,8 @@ import com.cinemapp.entity.User;
 import com.cinemapp.repository.MatchSessionRepository;
 import com.cinemapp.repository.MatchSwipeRepository;
 import com.cinemapp.repository.UserRepository;
+import com.cinemapp.security.AuthFilter;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -34,9 +36,9 @@ public class MatchSwipeController {
 
     @PostMapping("/api/match/swipe")
     @Transactional
-    public ResponseEntity<Void> submitSwipe(@RequestBody MatchSwipeRequest request) {
+    public ResponseEntity<Void> submitSwipe(@RequestBody MatchSwipeRequest request, @RequestAttribute(AuthFilter.USER_ID) UUID me) {
         MatchSession session = findSession(request.getRoomCode());
-        User user = userRepository.findById(request.getUserId())
+        User user = userRepository.findById(me)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Utente non trovato"));
 
         if (!isInSession(session, user.getId())) {
@@ -59,11 +61,11 @@ public class MatchSwipeController {
         return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 
-    @PostMapping("/api/match/finish/{roomCode}/{userId}")
+    @PostMapping("/api/match/finish/{roomCode}")
     @Transactional
     public ResponseEntity<MatchStatusResponse> finishRound(
             @PathVariable String roomCode,
-            @PathVariable UUID userId) {
+            @RequestAttribute(AuthFilter.USER_ID) UUID userId) {
 
         // Lettura con lock: se i due finiscono insieme, uno aspetta l'altro
         MatchSession session = matchSessionRepository.findByRoomCodeForUpdate(roomCode)
