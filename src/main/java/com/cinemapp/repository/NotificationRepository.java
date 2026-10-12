@@ -13,7 +13,7 @@ import java.util.UUID;
 
 public interface NotificationRepository extends JpaRepository<Notification, UUID> {
 
-    @Query("SELECT n FROM Notification n JOIN FETCH n.actor LEFT JOIN FETCH n.log " +
+    @Query("SELECT n FROM Notification n LEFT JOIN FETCH n.actor LEFT JOIN FETCH n.log " +
            "WHERE n.recipient.id = :recipientId ORDER BY n.createdAt DESC")
     List<Notification> findLatest(@Param("recipientId") UUID recipientId, Pageable pageable);
 
@@ -33,4 +33,9 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
     @Query("DELETE FROM Notification n WHERE n.actor.id = :actorId AND n.recipient.id = :recipientId " +
            "AND n.type = com.cinemapp.entity.Notification.Type.FOLLOW")
     void deleteFollow(@Param("actorId") UUID actorId, @Param("recipientId") UUID recipientId);
+
+    // Cancellare un post cancella anche gli avvisi che lo riguardano
+    @Modifying
+    @Query("DELETE FROM Notification n WHERE n.log = :log")
+    void deleteByLog(@Param("log") MovieLog log);
 }

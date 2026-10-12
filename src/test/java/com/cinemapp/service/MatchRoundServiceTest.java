@@ -15,6 +15,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -44,14 +45,16 @@ class MatchRoundServiceTest {
     }
 
     private MatchSession session(String source) {
-        return MatchSession.builder()
+        MatchSession session = MatchSession.builder()
                 .id(UUID.randomUUID())
-                .user1(anna)
-                .user2(bruno)
+                .host(anna)
                 .source(source)
                 .mediaType("movie")
                 .currentRound(1)
                 .build();
+        session.addMember(anna);
+        session.addMember(bruno);
+        return session;
     }
 
     @Test
@@ -70,7 +73,7 @@ class MatchRoundServiceTest {
 
     @Test
     void ilRoundVieneSalvatoEPoiRiletto() {
-        when(tmdb.discover(eq("movie"), any(), any(), any(Integer.class)))
+        when(tmdb.discover(eq("movie"), any(DiscoverFilters.class), anyInt()))
                 .thenReturn(List.of(tmdb("10"), tmdb("11"), tmdb("12")));
         MatchSession session = session("popular");
 
@@ -80,12 +83,12 @@ class MatchRoundServiceTest {
         assertThat(again).usingRecursiveComparison().isEqualTo(first);
         assertThat(session.getUsedKeys()).contains("movie:10", "movie:11", "movie:12");
         // La seconda volta la lista arriva dalla stanza, senza richiamare TMDB
-        verify(tmdb, times(5)).discover(eq("movie"), any(), any(), any(Integer.class));
+        verify(tmdb, times(5)).discover(eq("movie"), any(DiscoverFilters.class), anyInt());
     }
 
     @Test
     void ilNuovoRoundNonRipeteITitoliGiaProposti() {
-        when(tmdb.discover(eq("movie"), any(), any(), any(Integer.class)))
+        when(tmdb.discover(eq("movie"), any(DiscoverFilters.class), anyInt()))
                 .thenReturn(List.of(tmdb("10"), tmdb("11"), tmdb("12")));
         MatchSession session = session("popular");
         session.setUsedKeys("movie:10,movie:11");
@@ -98,8 +101,51 @@ class MatchRoundServiceTest {
     @Test
     void conLeListeServeCheEntrambiSianoEntrati() {
         MatchSession session = session("watchlists");
-        session.setUser2(null);
+        session.getMembers().remove(1);
 
         assertThatThrownBy(() -> service.getOrCreateRound(session)).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void inGruppoVengonoPrimaITitoliPresentiInPiuListe() {
+        User carla = User.builder().id(UUID.randomUUID()).username("carla").build();
+        when(watchlists.findByUserIdOrderByAddedAtDesc(anna.getId())).thenReturn(List.of(item("1"), item("2")));
+        when(watchlists.findByUserIdOrderByAddedAtDesc(bruno.getId())).thenReturn(List.of(item("2"), item("3")));
+        when(watchlists.findByUserIdOrderByAddedAtDesc(carla.getId())).thenReturn(List.of(item("2"), item("3"), item("4")));
+        when(tmdb.findMediaSafely(eq("movie"), anyString())).thenAnswer(inv -> tmdb(inv.getArgument(1)));
+        when(tmdb.getRecommendations(any(), any())).thenReturn(List.of());
+        MatchSession session = session("watchlists");
+        session.addMember(carla);
+
+        List<String> ids = service.getOrCreateRound(session).stream().map(MediaDto::getId).toList();
+
+        assertThat(ids.get(0)).isEqualTo("2");                  // in tre liste
+        assertThat(ids.get(1)).isEqualTo("3");                  // in due liste
+        assertThat(ids.subList(2, 4)).containsExactlyInAnyOrder("1", "4");
+    }
+
+    @Test
+    void iServiziDelGruppoSonoQuelliInComuneOppureTuttiSeNonCeNeSono() {
+        User a = User.builder().subscriptions("8,119").build();
+        User b = User.builder().subscriptions("8,337").build();
+        User c = User.builder().subscriptions("337").build();
+        User none = User.builder().build();
+
+        assertThat(MatchRoundService.sharedServices(List.of(a, b, none))).isEqualTo("8");
+        assertThat(MatchRoundService.sharedServices(List.of(a, c))).isEqualTo("119|337|8");
+        assertThat(MatchRoundService.sharedServices(List.of(none))).isNull();
+    }
+
+    @Test
+    void ilGenereSceltoVinceSullUmoreEDurataEServiziFinisconoNeiFiltri() {
+        MatchSession session = session("popular");
+        session.setMood("leggero");
+        session.setMaxRuntime(100);
+        DiscoverFilters filters = service.filtersFor(session);
+        assertThat(filters.genres()).isEqualTo("35|10751|16");
+        assertThat(filters.maxRuntime()).isEqualTo(100);
+
+        session.setGenreId(27);
+        assertThat(service.filtersFor(session).genres()).isEqualTo("27");
     }
 }

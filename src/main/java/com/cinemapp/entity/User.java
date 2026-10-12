@@ -31,4 +31,7 @@ public class User {
 
     @Column(name = "disliked_seeds", columnDefinition = "TEXT")
     private String dislikedSeeds;    // titoli da non consigliare
+
+    @Column(name = "subscriptions")
+    private String subscriptions;    // id TMDB delle piattaforme a cui è abbonato, es. "8,119"
 }

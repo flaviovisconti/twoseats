@@ -53,6 +53,10 @@ public class MovieLog {
     @Column(name = "is_rewatch")
     private Boolean isRewatch;
 
+    // Titolo scelto insieme nel Match: gli username degli altri, es. "anna,bruno"
+    @Column(name = "watched_with")
+    private String watchedWith;
+
     // Momento di pubblicazione del post (nullable: i log creati prima di questo campo non ce l'hanno)
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

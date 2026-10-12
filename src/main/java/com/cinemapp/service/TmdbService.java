@@ -120,18 +120,21 @@ public class TmdbService {
         return results(getList("/movie/upcoming", 1));
     }
 
-    // Ricerca con filtri (genere, piattaforma) per i round del Match e per i generi preferiti.
+    // Ricerca con filtri (generi, piattaforme, durata) per i round del Match, "Stasera" e la Home.
     // Solo titoli con un minimo di voti, per evitare risultati sconosciuti
-    public List<TmdbMovieDto> discover(String mediaType, Integer genreId, Integer providerId, int page) {
+    public List<TmdbMovieDto> discover(String mediaType, DiscoverFilters filters, int page) {
         Map<String, Object> params = new LinkedHashMap<>();
         params.put("sort_by", "popularity.desc");
-        params.put("vote_count.gte", 50);
+        params.put("vote_count.gte", filters.minVotes());
         params.put("page", page);
-        if (genreId != null) params.put("with_genres", genreId);
-        if (providerId != null) {
-            params.put("with_watch_providers", providerId);
+        if (filters.genres() != null) params.put("with_genres", filters.genres());
+        if (filters.providers() != null) {
+            params.put("with_watch_providers", filters.providers());
             params.put("watch_region", REGION);
+            params.put("with_watch_monetization_types", "flatrate");
         }
+        // Per le serie TMDB filtra sulla durata degli episodi
+        if (filters.maxRuntime() != null) params.put("with_runtime.lte", filters.maxRuntime());
         return results(getList("/discover/" + mediaType, params));
     }
 

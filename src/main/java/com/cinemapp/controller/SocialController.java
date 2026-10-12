@@ -5,7 +5,10 @@ import com.cinemapp.dto.social.CreateCommentRequest;
 import com.cinemapp.dto.social.CreateLogPostRequest;
 import com.cinemapp.dto.social.FeedPostDto;
 import com.cinemapp.dto.social.LikeResponse;
+import com.cinemapp.dto.social.UpdateLogRequest;
 import com.cinemapp.dto.social.UserProfileDto;
+import com.cinemapp.dto.social.YearRecapDto;
+import org.springframework.web.bind.annotation.PutMapping;
 import com.cinemapp.service.SocialService;
 import com.cinemapp.security.AuthFilter;
 import org.springframework.web.bind.annotation.RequestAttribute;
@@ -55,6 +58,32 @@ public class SocialController {
         request.setUserId(me);
         socialService.createLogPost(request);
         return ResponseEntity.status(HttpStatus.CREATED).build();
+    }
+
+    @PutMapping("/api/social/log/{log_id}")
+    public ResponseEntity<Void> updateLog(
+            @PathVariable("log_id") UUID logId,
+            @RequestBody UpdateLogRequest request,
+            @RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        socialService.updateLog(logId, me, request);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/api/social/log/{log_id}")
+    public ResponseEntity<Void> deleteLog(
+            @PathVariable("log_id") UUID logId,
+            @RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        socialService.deleteLog(logId, me);
+        return ResponseEntity.noContent().build();
+    }
+
+    // Il riepilogo di un anno (predefinito: quello in corso)
+    @GetMapping("/api/social/users/{user_id}/recap")
+    public ResponseEntity<YearRecapDto> getYearRecap(
+            @PathVariable("user_id") UUID userId,
+            @RequestParam(required = false) Integer year) {
+        int y = year != null ? year : java.time.Year.now().getValue();
+        return ResponseEntity.ok(socialService.getYearRecap(userId, y));
     }
 
     @PostMapping("/api/social/posts/{log_id}/like")

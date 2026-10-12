@@ -39,10 +39,33 @@ public class NotificationService {
         pushUnreadCountAfterCommit(recipient.getId());
     }
 
+    // Avviso senza controllo sul destinatario: avvisi di Cinemapp (actor null) e scelte del Match,
+    // che arrivano anche a chi ha scelto
+    @Transactional
+    public void notifySystem(User recipient, User actor, Notification.Type type, MovieLog log,
+                             String tmdbId, String mediaType, String title, String detail) {
+        notificationRepository.save(Notification.builder()
+                .recipient(recipient)
+                .actor(actor)
+                .type(type)
+                .log(log)
+                .tmdbId(tmdbId)
+                .mediaType(mediaType)
+                .title(title)
+                .detail(detail)
+                .build());
+        pushUnreadCountAfterCommit(recipient.getId());
+    }
+
     @Transactional
     public void removeLike(UUID actorId, MovieLog log) {
         notificationRepository.deleteFor(actorId, log, Notification.Type.LIKE);
         pushUnreadCountAfterCommit(log.getUser().getId());
+    }
+
+    @Transactional
+    public void deleteForLog(MovieLog log) {
+        notificationRepository.deleteByLog(log);
     }
 
     @Transactional
@@ -56,14 +79,18 @@ public class NotificationService {
         return notificationRepository.findLatest(recipientId, PageRequest.of(0, PAGE_SIZE)).stream()
                 .map(n -> {
                     MovieLog log = n.getLog();
+                    User actor = n.getActor();
                     return new NotificationDto(
                             n.getId(),
                             n.getType().name(),
-                            n.getActor().getId(),
-                            n.getActor().getUsername(),
-                            log != null ? log.getTmdbId() : null,
-                            log != null ? log.mediaTypeOrDefault() : null,
-                            log != null ? log.getMovieTitle() : null,
+                            actor != null ? actor.getId() : null,
+                            actor != null ? actor.getUsername() : null,
+                            log != null ? log.getTmdbId() : n.getTmdbId(),
+                            log != null ? log.mediaTypeOrDefault() : n.getMediaType(),
+                            log != null ? log.getMovieTitle() : n.getTitle(),
+                            log != null ? log.getId() : null,
+                            n.getDetail(),
+                            log != null ? log.getRating() : null,
                             Boolean.TRUE.equals(n.getRead()),
                             n.getCreatedAt());
                 })

@@ -7,7 +7,9 @@ import com.cinemapp.dto.social.FeedPostDto;
 import com.cinemapp.dto.social.LikeResponse;
 import com.cinemapp.dto.social.LogCount;
 import com.cinemapp.dto.social.ProfileStatsDto;
+import com.cinemapp.dto.social.UpdateLogRequest;
 import com.cinemapp.dto.social.UserProfileDto;
+import com.cinemapp.dto.social.YearRecapDto;
 import com.cinemapp.dto.tmdb.TmdbMovieDto;
 import com.cinemapp.entity.Comment;
 import com.cinemapp.entity.MovieLog;
@@ -27,6 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -62,7 +65,11 @@ public class SocialService {
     @Transactional
     public List<FeedPostDto> getMediaReviews(String mediaType, String tmdbId, UUID viewerId) {
         String type = "tv".equals(mediaType) ? "tv" : "movie";
-        return toPosts(movieLogRepository.findByMedia(tmdbId, type), viewerId).stream()
+        // Le visioni scelte nel Match e non ancora votate non dicono niente sul titolo
+        List<MovieLog> logs = movieLogRepository.findByMedia(tmdbId, type).stream()
+                .filter(l -> l.getRating() != null)
+                .toList();
+        return toPosts(logs, viewerId).stream()
                 .sorted(Comparator.comparingLong(
                         (FeedPostDto p) -> p.getLikeCount() + p.getCommentCount()).reversed())
                 .toList();
@@ -92,6 +99,13 @@ public class SocialService {
                 ? Math.round(average.getAsDouble() * 10) / 10.0
                 : null;
 
+        // Sul profilo di un'altra persona: quanto i suoi voti somigliano ai miei
+        Compatibility.Result compatibility = viewerId == null || viewerId.equals(userId)
+                ? null
+                : Compatibility.score(
+                        Compatibility.latestRatings(movieLogRepository.findDiaryByUserId(viewerId)),
+                        Compatibility.latestRatings(logs));
+
         return UserProfileDto.builder()
                 .userId(user.getId())
                 .username(user.getUsername())
@@ -106,6 +120,8 @@ public class SocialService {
                 .following(followService.following(userId))
                 .followedByMe(followService.isFollowing(viewerId, userId))
                 .stats(buildStats(logs))
+                .compatibility(compatibility != null ? compatibility.percent() : null)
+                .commonTitles(compatibility != null ? compatibility.common() : null)
                 .build();
     }
 
@@ -154,6 +170,7 @@ public class SocialService {
                             .commentCount(commentCounts.getOrDefault(log.getId(), 0L))
                             .likedByMe(likedByMe.contains(log.getId()))
                             .byFollowed(followed.contains(log.getUser().getId()))
+                            .watchedWith(PreferencesService.split(log.getWatchedWith()))
                             .build();
                 })
                 .collect(Collectors.toList());
@@ -189,6 +206,159 @@ public class SocialService {
 
             reviewRepository.save(review);
         }
+    }
+
+    // Modifica di una propria visione: voto, recensione, spoiler, rewatch
+    @Transactional
+    public void updateLog(UUID logId, UUID userId, UpdateLogRequest request) {
+        MovieLog log = findOwnLog(logId, userId);
+        if (request.rating() != null) {
+            if (request.rating() < 0.5 || request.rating() > 5) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Il voto va da 0,5 a 5");
+            }
+            log.setRating(request.rating());
+        }
+        if (request.isRewatch() != null) log.setIsRewatch(request.isRewatch());
+        movieLogRepository.save(log);
+
+        if (request.text() != null) {
+            String text = request.text().trim();
+            Review review = reviewRepository.findByLog(log).orElse(null);
+            if (text.isEmpty()) {
+                if (review != null) reviewRepository.delete(review);
+            } else {
+                if (review == null) review = Review.builder().log(log).build();
+                review.setText(text);
+                review.setHasSpoilers(Boolean.TRUE.equals(request.hasSpoilers()));
+                reviewRepository.save(review);
+            }
+        }
+    }
+
+    // Toglie una visione dal proprio diario, con recensione, Mi piace, commenti e avvisi
+    @Transactional
+    public void deleteLog(UUID logId, UUID userId) {
+        MovieLog log = findOwnLog(logId, userId);
+        notificationService.deleteForLog(log);
+        commentRepository.deleteByLog(log);
+        postLikeRepository.deleteByLog(log);
+        reviewRepository.findByLog(log).ifPresent(reviewRepository::delete);
+        movieLogRepository.delete(log);
+    }
+
+    // ---------- Match ----------
+
+    // "Lo guardiamo": il titolo entra nel diario di chi ha votato, senza voto,
+    // e ognuno riceve un avviso per votarlo dopo la visione
+    @Transactional
+    public void recordMatchPick(List<User> viewers, User picker, String tmdbId, String mediaType) {
+        String type = "tv".equals(mediaType) ? "tv" : "movie";
+        LocalDate today = LocalDate.now();
+        for (User viewer : viewers) {
+            String others = viewers.stream()
+                    .filter(v -> !v.getId().equals(viewer.getId()))
+                    .map(User::getUsername)
+                    .collect(Collectors.joining(","));
+
+            MovieLog log = movieLogRepository.findDiaryByUserId(viewer.getId()).stream()
+                    .filter(l -> l.getTmdbId().equals(tmdbId) && l.mediaTypeOrDefault().equals(type)
+                            && today.equals(l.getWatchDate()))
+                    .findFirst()
+                    .orElseGet(() -> {
+                        MovieLog created = MovieLog.builder()
+                                .user(viewer)
+                                .tmdbId(tmdbId)
+                                .mediaType(type)
+                                .watchDate(today)
+                                .isRewatch(false)
+                                .watchedWith(others.isEmpty() ? null : others)
+                                .build();
+                        fillMovieInfo(created);
+                        return movieLogRepository.save(created);
+                    });
+
+            watchlistItemRepository.findByUserIdAndTmdbIdAndMediaType(viewer.getId(), tmdbId, type)
+                    .ifPresent(watchlistItemRepository::delete);
+            notificationService.notifySystem(viewer, picker, Notification.Type.MATCH_PICK, log,
+                    null, null, null, others.isEmpty() ? null : others);
+        }
+    }
+
+    // ---------- Riepilogo dell'anno ----------
+
+    @Transactional
+    public YearRecapDto getYearRecap(UUID userId, int year) {
+        User user = findUser(userId);
+        List<MovieLog> logs = movieLogRepository.findDiaryByUserId(userId).stream()
+                .filter(l -> yearOf(l) == year)
+                .toList();
+        for (MovieLog log : logs) {
+            if (log.getMovieTitle() == null || log.getGenreIds() == null) fillMovieInfo(log);
+        }
+        ProfileStatsDto stats = buildStats(logs);
+
+        Double average = logs.stream().filter(l -> l.getRating() != null)
+                .mapToDouble(MovieLog::getRating).average()
+                .stream().map(a -> Math.round(a * 10) / 10.0).boxed().findFirst().orElse(null);
+        long reviews = reviewRepository.findByLogIn(logs).stream()
+                .filter(r -> r.getText() != null && !r.getText().isBlank())
+                .count();
+
+        // Mese con più visioni
+        String[] labels = {"gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio",
+                "agosto", "settembre", "ottobre", "novembre", "dicembre"};
+        ProfileStatsDto.MonthCount busiest = logs.stream()
+                .filter(l -> l.getWatchDate() != null)
+                .collect(Collectors.groupingBy(l -> l.getWatchDate().getMonthValue(), Collectors.counting()))
+                .entrySet().stream()
+                .max(Map.Entry.<Integer, Long>comparingByValue().thenComparing(Map.Entry.comparingByKey()))
+                .map(e -> new ProfileStatsDto.MonthCount(year + "-" + String.format("%02d", e.getKey()),
+                        labels[e.getKey() - 1], e.getValue()))
+                .orElse(null);
+
+        List<YearRecapDto.RecapTitle> topRated = logs.stream()
+                .filter(l -> l.getRating() != null && l.getPosterPath() != null)
+                .filter(distinctBy(l -> l.mediaTypeOrDefault() + ":" + l.getTmdbId()))
+                .sorted(Comparator.comparing(MovieLog::getRating).reversed())
+                .limit(5)
+                .map(this::toRecapTitle)
+                .toList();
+        YearRecapDto.RecapTitle first = logs.stream()
+                .filter(l -> l.getWatchDate() != null)
+                .min(Comparator.comparing(MovieLog::getWatchDate))
+                .map(this::toRecapTitle)
+                .orElse(null);
+
+        return new YearRecapDto(
+                year,
+                user.getUsername(),
+                logs.size(),
+                (int) logs.stream().filter(l -> !"tv".equals(l.getMediaType())).map(MovieLog::getTmdbId).distinct().count(),
+                (int) logs.stream().filter(l -> "tv".equals(l.getMediaType())).map(MovieLog::getTmdbId).distinct().count(),
+                stats.totalMinutes(),
+                average,
+                (int) reviews,
+                (int) logs.stream().filter(l -> l.getWatchedWith() != null).count(),
+                stats.topGenres(),
+                stats.topDirector(),
+                busiest,
+                topRated,
+                first);
+    }
+
+    private static int yearOf(MovieLog log) {
+        if (log.getWatchDate() != null) return log.getWatchDate().getYear();
+        return log.getCreatedAt() != null ? log.getCreatedAt().getYear() : 0;
+    }
+
+    private YearRecapDto.RecapTitle toRecapTitle(MovieLog l) {
+        return new YearRecapDto.RecapTitle(l.getTmdbId(), l.mediaTypeOrDefault(), l.getMovieTitle(),
+                l.getPosterPath(), l.getRating(), l.getWatchDate() != null ? l.getWatchDate().toString() : null);
+    }
+
+    private static <T> java.util.function.Predicate<T> distinctBy(Function<T, String> key) {
+        Set<String> seen = new HashSet<>();
+        return item -> seen.add(key.apply(item));
     }
 
     // ---------- Mi piace ----------
@@ -351,6 +521,14 @@ public class SocialService {
                 .orElse(null);
 
         return new ProfileStatsDto(minutes, topGenres, months, topDirector);
+    }
+
+    private MovieLog findOwnLog(UUID logId, UUID userId) {
+        MovieLog log = findLog(logId);
+        if (!log.getUser().getId().equals(userId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Puoi modificare solo il tuo diario");
+        }
+        return log;
     }
 
     private MovieLog findLog(UUID logId) {

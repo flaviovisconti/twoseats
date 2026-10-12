@@ -21,4 +21,8 @@ public interface CommentRepository extends JpaRepository<Comment, UUID> {
     @Query("SELECT new com.cinemapp.dto.social.LogCount(c.log.id, COUNT(c)) " +
            "FROM Comment c WHERE c.log IN :logs GROUP BY c.log.id")
     List<LogCount> countByLogs(@Param("logs") Collection<MovieLog> logs);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("DELETE FROM Comment c WHERE c.log = :log")
+    void deleteByLog(@Param("log") com.cinemapp.entity.MovieLog log);
 }

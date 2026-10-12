@@ -31,4 +31,5 @@ public class FeedPostDto {
     private Long commentCount;
     private Boolean likedByMe;
     private Boolean byFollowed; // l'autore è qualcuno che segui
+    private java.util.List<String> watchedWith; // scelto nel Match con queste persone
 }

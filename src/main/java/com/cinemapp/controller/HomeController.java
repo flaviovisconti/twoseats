@@ -10,6 +10,12 @@ import com.cinemapp.dto.tmdb.TmdbNamedDto;
 import com.cinemapp.dto.tmdb.TmdbSearchResponseDto;
 import com.cinemapp.service.HomeService;
 import com.cinemapp.service.TmdbService;
+import com.cinemapp.service.Moods;
+import com.cinemapp.service.TonightService;
+import com.cinemapp.dto.home.TonightDto;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import com.cinemapp.security.AuthFilter;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +36,9 @@ public class HomeController {
 
     private final HomeService homeService;
     private final TmdbService tmdbService;
+    private final TonightService tonightService;
+
+    private static final int MAX_PROVIDERS = 20;
 
     // type: "all" (predefinito), "movie" o "tv"
     @GetMapping("/api/home")
@@ -37,6 +46,36 @@ public class HomeController {
             @RequestAttribute(AuthFilter.USER_ID) UUID me,
             @RequestParam(defaultValue = "all") String type) {
         return ResponseEntity.ok(homeService.buildHome(me, normalizeFilter(type)));
+    }
+
+    // "Cosa guardo stasera?". type: "movie", "tv" o "all"; maxRuntime in minuti;
+    // mood: vedi Moods; mine: solo sui propri abbonamenti
+    @GetMapping("/api/tonight")
+    public ResponseEntity<TonightDto> tonight(
+            @RequestAttribute(AuthFilter.USER_ID) UUID me,
+            @RequestParam(defaultValue = "all") String type,
+            @RequestParam(required = false) Integer maxRuntime,
+            @RequestParam(required = false) String mood,
+            @RequestParam(defaultValue = "false") boolean mine,
+            @RequestParam(defaultValue = "1") int page) {
+        return ResponseEntity.ok(tonightService.find(me, normalizeFilter(type), maxRuntime,
+                Moods.isValid(mood) ? mood : null, mine, Math.max(1, Math.min(page, 50))));
+    }
+
+    // Le piattaforme di streaming in Italia, per scegliere i propri abbonamenti
+    @GetMapping("/api/providers")
+    public ResponseEntity<List<ProviderDto>> providers() {
+        Map<Long, TmdbNamedDto> all = new LinkedHashMap<>();
+        for (String type : List.of("movie", "tv")) {
+            tmdbService.getProviders(type).forEach(p -> all.putIfAbsent(p.getProviderId(), p));
+        }
+        List<ProviderDto> list = all.values().stream()
+                .sorted(Comparator.comparing(
+                        (TmdbNamedDto p) -> p.getDisplayPriority() == null ? Integer.MAX_VALUE : p.getDisplayPriority()))
+                .limit(MAX_PROVIDERS)
+                .map(p -> new ProviderDto(p.getProviderId(), p.getProviderName(), p.getLogoPath()))
+                .toList();
+        return ResponseEntity.ok(list);
     }
 
     // Ricerca unica di film e serie TV

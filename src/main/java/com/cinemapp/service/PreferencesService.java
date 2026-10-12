@@ -29,7 +29,8 @@ public class PreferencesService {
         return new PreferencesDto(
                 split(user.getFavoriteGenres()).stream().map(Integer::valueOf).toList(),
                 split(user.getLikedSeeds()),
-                split(user.getDislikedSeeds()));
+                split(user.getDislikedSeeds()),
+                split(user.getSubscriptions()).stream().map(Integer::valueOf).toList());
     }
 
     @Transactional
@@ -41,6 +42,10 @@ public class PreferencesService {
         }
         if (prefs.liked() != null) user.setLikedSeeds(joinKeys(prefs.liked()));
         if (prefs.disliked() != null) user.setDislikedSeeds(joinKeys(prefs.disliked()));
+        if (prefs.providerIds() != null) {
+            user.setSubscriptions(prefs.providerIds().stream().filter(java.util.Objects::nonNull)
+                    .distinct().limit(MAX_ITEMS).map(String::valueOf).collect(Collectors.joining(",")));
+        }
         userRepository.save(user);
         return get(userId);
     }

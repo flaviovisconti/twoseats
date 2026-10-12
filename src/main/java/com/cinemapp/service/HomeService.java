@@ -7,6 +7,9 @@ import com.cinemapp.dto.tmdb.TmdbMovieDto;
 import com.cinemapp.entity.MovieLog;
 import com.cinemapp.entity.WatchlistItem;
 import com.cinemapp.repository.MovieLogRepository;
+import com.cinemapp.repository.SeriesProgressRepository;
+import com.cinemapp.dto.tmdb.TmdbListDto;
+import com.cinemapp.dto.tmdb.TmdbNamedDto;
 import com.cinemapp.repository.UserRepository;
 import com.cinemapp.repository.WatchlistItemRepository;
 import com.cinemapp.entity.User;
@@ -43,6 +46,7 @@ public class HomeService {
     private final WatchlistItemRepository watchlistItemRepository;
     private final UserRepository userRepository;
     private final FollowService followService;
+    private final SeriesProgressRepository seriesProgressRepository;
 
     // Generi dei film TMDB -> generi delle serie (le serie ne hanno alcuni diversi)
     private static final Map<Integer, Integer> MOVIE_TO_TV_GENRE = Map.ofEntries(
@@ -89,6 +93,7 @@ public class HomeService {
         List<String> likedSeeds = user == null ? List.of() : PreferencesService.split(user.getLikedSeeds());
         List<String> dislikedSeeds = user == null ? List.of() : PreferencesService.split(user.getDislikedSeeds());
         List<String> favoriteGenres = user == null ? List.of() : PreferencesService.split(user.getFavoriteGenres());
+        List<String> subscriptions = user == null ? List.of() : PreferencesService.split(user.getSubscriptions());
 
         // Nei consigli personali niente titoli già visti, già in lista o indicati come non graditi
         Set<String> personalExclude = new HashSet<>(seen);
@@ -104,6 +109,42 @@ public class HomeService {
         List<HomeSectionDto> sections = new ArrayList<>();
         // Titoli già mostrati: ogni riga evita i doppioni delle righe precedenti
         Set<String> shown = new HashSet<>();
+
+        // 0. Continua a guardare: le serie con un episodio già uscito ancora da vedere
+        if (userId != null && types.contains("tv")) {
+            List<MediaDto> next = seriesProgressRepository.findByUserIdOrderByUpdatedAtDesc(userId).stream()
+                    .filter(p -> !p.isCaughtUp() && p.getPosterPath() != null)
+                    .map(p -> MediaDto.builder()
+                            .id(p.getTmdbId())
+                            .mediaType("tv")
+                            .title(p.getTitle())
+                            .posterPath(p.getPosterPath())
+                            .note("S" + p.getNextSeason() + " · E" + p.getNextEpisode())
+                            .build())
+                    .toList();
+            addSection(sections, shown, Set.of(), "continue", "Continua a guardare",
+                    "Il prossimo episodio da vedere", false, next, 1);
+        }
+
+        // 0b. Dalla lista "Da vedere", i titoli già inclusi nei tuoi abbonamenti
+        if (!subscriptions.isEmpty() && !watchlist.isEmpty()) {
+            List<MediaDto> ready = watchlist.stream()
+                    .limit(SECTION_SIZE)
+                    .map(w -> {
+                        String service = includedService(w.getMediaType(), w.getTmdbId(), subscriptions);
+                        return service == null ? null : MediaDto.builder()
+                                .id(w.getTmdbId())
+                                .mediaType(w.getMediaType())
+                                .title(w.getTitle())
+                                .posterPath(w.getPosterPath())
+                                .note("Su " + service)
+                                .build();
+                    })
+                    .filter(java.util.Objects::nonNull)
+                    .toList();
+            addSection(sections, shown, Set.of(), "list_ready", "Dalla tua lista, pronti da guardare",
+                    "Già inclusi nei tuoi abbonamenti", false, ready, 1);
+        }
 
         // 1. Consigliati per te: dai titoli votati meglio e da quelli che vuoi vedere
         // (se ho più titoli amati, il primo avrà una riga tutta sua: "Perché ti è piaciuto")
@@ -170,6 +211,24 @@ public class HomeService {
                     .ranked(true)
                     .items(top)
                     .build());
+        }
+
+        // 2a. Popolari sui tuoi abbonamenti (nei generi preferiti, se li hai indicati)
+        if (!subscriptions.isEmpty()) {
+            String services = String.join("|", subscriptions);
+            List<MediaDto> included = interleave(types.stream()
+                    .map(t -> {
+                        String genres = favoriteGenres.isEmpty() ? null : genresFor(t, favoriteGenres);
+                        DiscoverFilters filters = DiscoverFilters.none()
+                                .withProviders(services)
+                                .withGenres(genres == null || genres.isEmpty() ? null : genres)
+                                .withMinVotes(200);
+                        return toMedia(tmdbService.discover(t, filters, 1), t);
+                    })
+                    .toList());
+            addSection(sections, shown, personalExclude, "my_services", "Inclusi nei tuoi abbonamenti",
+                    favoriteGenres.isEmpty() ? "Senza pagare altro" : "Nei generi che preferisci, senza pagare altro",
+                    false, included);
         }
 
         // 2b. Visti da chi segui, negli ultimi 30 giorni
@@ -290,6 +349,21 @@ public class HomeService {
                 .title(pick.title())
                 .posterPath(pick.posterPath())
                 .build();
+    }
+
+    // Il nome della prima piattaforma in abbonamento dell'utente che include il titolo, oppure null
+    private String includedService(String mediaType, String tmdbId, List<String> subscriptions) {
+        try {
+            TmdbListDto.CountryProviders it = tmdbService.getWatchProviders(mediaType, tmdbId);
+            if (it == null || it.getFlatrate() == null) return null;
+            return it.getFlatrate().stream()
+                    .filter(p -> p.getProviderId() != null && subscriptions.contains(String.valueOf(p.getProviderId())))
+                    .map(TmdbNamedDto::getProviderName)
+                    .findFirst()
+                    .orElse(null);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     // Generi preferiti (salvati come generi dei film) nel formato di discover: "28|35" = l'uno O l'altro

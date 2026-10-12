@@ -52,4 +52,10 @@ public class TmdbMovieDto {
 
     @JsonProperty("vote_count")
     private Integer voteCount;
+
+    // Solo nella scheda completa di una serie TV
+    private java.util.List<TmdbSeasonDto> seasons;
+
+    @JsonProperty("last_episode_to_air")
+    private TmdbSeasonDto lastEpisodeToAir;
 }

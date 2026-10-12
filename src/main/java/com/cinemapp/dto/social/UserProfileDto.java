@@ -26,4 +26,6 @@ public class UserProfileDto {
     private Long following;
     private Boolean followedByMe;
     private ProfileStatsDto stats;
+    private Integer compatibility;   // % di gusti in comune con chi guarda (null se pochi titoli in comune)
+    private Integer commonTitles;    // titoli votati da entrambi
 }

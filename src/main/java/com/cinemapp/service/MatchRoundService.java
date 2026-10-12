@@ -3,6 +3,7 @@ package com.cinemapp.service;
 import com.cinemapp.dto.media.MediaDto;
 import com.cinemapp.dto.tmdb.TmdbMovieDto;
 import com.cinemapp.entity.MatchSession;
+import com.cinemapp.entity.User;
 import com.cinemapp.entity.WatchlistItem;
 import com.cinemapp.repository.WatchlistItemRepository;
 import lombok.RequiredArgsConstructor;
@@ -16,16 +17,18 @@ import tools.jackson.databind.json.JsonMapper;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 // Sceglie i titoli di un round del Match. La lista viene calcolata una volta sola
-// e salvata nella stanza: entrambi gli utenti vedono gli stessi titoli, nello stesso ordine.
+// e salvata nella stanza: tutti vedono gli stessi titoli, nello stesso ordine.
 @Service
 @RequiredArgsConstructor
 public class MatchRoundService {
@@ -60,15 +63,50 @@ public class MatchRoundService {
         return items;
     }
 
+    // Filtri della stanza nel formato di TMDB. Il genere scelto a mano vale più dell'umore
+    public DiscoverFilters filtersFor(MatchSession session) {
+        String type = session.mediaTypeOrDefault();
+        String genres = session.getGenreId() != null
+                ? String.valueOf(session.getGenreId())
+                : Moods.genres(session.getMood(), type);
+        String providers = session.getProviderId() != null
+                ? String.valueOf(session.getProviderId())
+                : Boolean.TRUE.equals(session.getOurServices()) ? sharedServices(session.memberUsers()) : null;
+        return DiscoverFilters.none()
+                .withGenres(genres)
+                .withProviders(providers)
+                .withMaxRuntime(session.getMaxRuntime());
+    }
+
+    // Le piattaforme che hanno tutti; se non ce n'è una in comune, quelle di almeno una persona
+    // (si guarda dall'account di chi ce l'ha). null se nessuno ha indicato abbonamenti
+    static String sharedServices(List<User> users) {
+        List<Set<String>> all = users.stream()
+                .map(u -> Set.copyOf(PreferencesService.split(u.getSubscriptions())))
+                .filter(s -> !s.isEmpty())
+                .toList();
+        if (all.isEmpty()) return null;
+
+        Set<String> common = new LinkedHashSet<>(all.get(0));
+        all.forEach(common::retainAll);
+        Set<String> chosen = common;
+        if (chosen.isEmpty()) {
+            chosen = new LinkedHashSet<>();
+            all.forEach(chosen::addAll);
+        }
+        return chosen.stream().sorted().collect(Collectors.joining("|"));
+    }
+
     // Titoli popolari (con eventuali filtri), saltando quelli già proposti nei round precedenti
     private List<MediaDto> fromDiscover(MatchSession session) {
         String type = session.mediaTypeOrDefault();
+        DiscoverFilters filters = filtersFor(session);
         Set<String> used = usedKeys(session);
         int startPage = session.getMoviePage() != null ? session.getMoviePage() : 1;
 
         List<MediaDto> items = new ArrayList<>();
         for (int page = startPage; page < startPage + MAX_PAGES && items.size() < ROUND_SIZE; page++) {
-            for (TmdbMovieDto r : tmdbService.discover(type, session.getGenreId(), session.getProviderId(), page)) {
+            for (TmdbMovieDto r : tmdbService.discover(type, filters, page)) {
                 MediaDto m = MediaDto.from(r, type);
                 if (r.getPosterPath() == null || used.contains(m.key()) || containsKey(items, m)) continue;
                 items.add(m);
@@ -78,64 +116,69 @@ public class MatchRoundService {
         return items;
     }
 
-    // Dalle liste "Da vedere" di entrambi: prima i titoli che hanno tutti e due,
-    // poi gli altri mescolati, e se non bastano titoli simili a quelli in lista
+    // Dalle liste "Da vedere" di tutti: prima i titoli presenti in più liste,
+    // poi gli altri, e se non bastano titoli simili a quelli in lista
     private List<MediaDto> fromWatchlists(MatchSession session) {
-        if (session.getUser2() == null) {
+        List<User> users = session.memberUsers();
+        if (users.size() < 2) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "In attesa che entri l'altra persona: il round nasce dalle liste di entrambi");
+                    "In attesa che entri qualcun altro: il round nasce dalle liste di tutti");
         }
         String type = session.mediaTypeOrDefault();
         Set<String> used = usedKeys(session);
 
-        Map<String, WatchlistItem> first = byKey(session.getUser1().getId(), type);
-        Map<String, WatchlistItem> second = byKey(session.getUser2().getId(), type);
+        // Per ogni titolo, in quante liste compare
+        Map<String, WatchlistItem> items = new LinkedHashMap<>();
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (User user : users) {
+            for (WatchlistItem w : watchlistItemRepository.findByUserIdOrderByAddedAtDesc(user.getId())) {
+                if (!type.equals(w.getMediaType())) continue;
+                String key = type + ":" + w.getTmdbId();
+                items.putIfAbsent(key, w);
+                counts.merge(key, 1, Integer::sum);
+            }
+        }
 
-        List<WatchlistItem> shared = first.keySet().stream()
-                .filter(second::containsKey).map(first::get).collect(Collectors.toCollection(ArrayList::new));
-        List<WatchlistItem> others = new ArrayList<>();
-        first.forEach((k, w) -> { if (!second.containsKey(k)) others.add(w); });
-        second.forEach((k, w) -> { if (!first.containsKey(k)) others.add(w); });
-
-        // Ordine casuale ma uguale per entrambi: il seme dipende da stanza e round
+        // Ordine casuale ma uguale per tutti: il seme dipende da stanza e round.
+        // I gruppi vanno da chi è in più liste a chi è in una sola
         Random random = new Random(session.getId().hashCode() * 31L + session.roundOrDefault());
-        Collections.shuffle(shared, random);
-        Collections.shuffle(others, random);
+        TreeMap<Integer, List<WatchlistItem>> byCount = new TreeMap<>(Comparator.reverseOrder());
+        counts.forEach((key, count) -> byCount.computeIfAbsent(count, c -> new ArrayList<>()).add(items.get(key)));
+        List<WatchlistItem> ordered = new ArrayList<>();
+        byCount.values().forEach(group -> {
+            Collections.shuffle(group, random);
+            ordered.addAll(group);
+        });
 
-        List<MediaDto> items = new ArrayList<>();
-        for (WatchlistItem w : concat(shared, others)) {
-            if (items.size() == ROUND_SIZE) break;
+        Integer maxRuntime = session.getMaxRuntime();
+        List<MediaDto> result = new ArrayList<>();
+        for (WatchlistItem w : ordered) {
+            if (result.size() == ROUND_SIZE) break;
             if (w.getPosterPath() == null || used.contains(type + ":" + w.getTmdbId())) continue;
             MediaDto full = details(type, w);
-            if (full != null) items.add(full);
+            if (full == null) continue;
+            if (maxRuntime != null && full.getRuntime() != null && full.getRuntime() > maxRuntime) continue;
+            result.add(full);
         }
 
         // Liste corte: completo con titoli simili a quelli in lista
-        for (WatchlistItem w : concat(shared, others)) {
-            if (items.size() >= ROUND_SIZE) break;
+        for (WatchlistItem w : ordered) {
+            if (result.size() >= ROUND_SIZE) break;
             for (TmdbMovieDto r : tmdbService.getRecommendations(type, w.getTmdbId())) {
                 MediaDto m = MediaDto.from(r, type);
-                if (r.getPosterPath() == null || used.contains(m.key()) || containsKey(items, m)) continue;
-                items.add(m);
-                if (items.size() == ROUND_SIZE) break;
+                if (r.getPosterPath() == null || used.contains(m.key()) || containsKey(result, m)) continue;
+                result.add(m);
+                if (result.size() == ROUND_SIZE) break;
             }
         }
-        return items;
+        return result;
     }
 
-    // La lista "Da vedere" ha titolo e locandina, ma per lo swipe serve anche la trama
+    // La lista "Da vedere" ha titolo e locandina, ma per lo swipe servono anche trama e durata
     private MediaDto details(String type, WatchlistItem w) {
         TmdbMovieDto full = tmdbService.findMediaSafely(type, w.getTmdbId());
         if (full == null) return null;
         return MediaDto.from(full, type);
-    }
-
-    private Map<String, WatchlistItem> byKey(java.util.UUID userId, String type) {
-        Map<String, WatchlistItem> map = new LinkedHashMap<>();
-        for (WatchlistItem w : watchlistItemRepository.findByUserIdOrderByAddedAtDesc(userId)) {
-            if (type.equals(w.getMediaType())) map.put(type + ":" + w.getTmdbId(), w);
-        }
-        return map;
     }
 
     private Set<String> usedKeys(MatchSession session) {
@@ -144,17 +187,11 @@ public class MatchRoundService {
         return new LinkedHashSet<>(Arrays.asList(raw.split(",")));
     }
 
-    private List<MediaDto> readItems(String raw) {
+    public List<MediaDto> readItems(String raw) {
         return json.readValue(raw, new TypeReference<List<MediaDto>>() { });
     }
 
     private boolean containsKey(List<MediaDto> items, MediaDto m) {
         return items.stream().anyMatch(i -> i.key().equals(m.key()));
-    }
-
-    private static <T> List<T> concat(List<T> a, List<T> b) {
-        List<T> all = new ArrayList<>(a);
-        all.addAll(b);
-        return all;
     }
 }

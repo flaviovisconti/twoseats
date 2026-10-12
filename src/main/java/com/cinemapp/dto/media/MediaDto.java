@@ -19,6 +19,8 @@ public class MediaDto {
     private String overview;
     private String releaseDate;
     private Double voteAverage;
+    private Integer runtime;  // minuti (per le serie, di un episodio); solo nella scheda completa
+    private String note;      // riga in più sotto il titolo, es. "Su Netflix" o "S2 · E5"
 
     public static MediaDto from(TmdbMovieDto tmdb, String mediaType) {
         boolean isTv = "tv".equals(mediaType);
@@ -30,7 +32,14 @@ public class MediaDto {
                 .overview(tmdb.getOverview())
                 .releaseDate(isTv ? tmdb.getFirstAirDate() : tmdb.getReleaseDate())
                 .voteAverage(tmdb.getVoteAverage())
+                .runtime(runtimeOf(tmdb, isTv))
                 .build();
+    }
+
+    private static Integer runtimeOf(TmdbMovieDto tmdb, boolean isTv) {
+        if (!isTv) return tmdb.getRuntime();
+        return tmdb.getEpisodeRunTime() == null || tmdb.getEpisodeRunTime().isEmpty()
+                ? null : tmdb.getEpisodeRunTime().get(0);
     }
 
     // Chiave unica: film e serie TV possono avere lo stesso id numerico

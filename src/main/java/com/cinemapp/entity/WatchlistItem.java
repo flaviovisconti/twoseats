@@ -33,6 +33,11 @@ public class WatchlistItem {
     @Column(name = "poster_path")
     private String posterPath;
 
+    // Piattaforme in abbonamento su cui era disponibile all'ultimo controllo ("8,119").
+    // null = mai controllato: il primo controllo non manda avvisi
+    @Column(name = "known_providers")
+    private String knownProviders;
+
     @Column(name = "added_at", updatable = false)
     private LocalDateTime addedAt;
 
