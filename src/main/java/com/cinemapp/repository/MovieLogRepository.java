@@ -43,4 +43,7 @@ public interface MovieLogRepository extends JpaRepository<MovieLog, UUID> {
            "FROM MovieLog l WHERE l.createdAt >= :since AND l.posterPath IS NOT NULL " +
            "GROUP BY l.tmdbId, COALESCE(l.mediaType, 'movie') ORDER BY COUNT(l) DESC")
     List<CommunityPick> findCommunityPicks(@Param("since") LocalDateTime since, Pageable pageable);
+
+    // Visioni di altri scelte nel Match con questa persona (watchedWith contiene il suo username)
+    List<MovieLog> findByWatchedWithContaining(String username);
 }

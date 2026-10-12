@@ -28,4 +28,5 @@ public class UserProfileDto {
     private ProfileStatsDto stats;
     private Integer compatibility;   // % di gusti in comune con chi guarda (null se pochi titoli in comune)
     private Integer commonTitles;    // titoli votati da entrambi
+    private Boolean blockedByMe;     // chi guarda ha bloccato questa persona: diario e lista non si mostrano
 }

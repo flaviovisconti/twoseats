@@ -32,4 +32,8 @@ public interface PostLikeRepository extends JpaRepository<PostLike, UUID> {
     @org.springframework.data.jpa.repository.Modifying
     @Query("DELETE FROM PostLike pl WHERE pl.log = :log")
     void deleteByLog(@Param("log") com.cinemapp.entity.MovieLog log);
+
+    // Mi piace messi da un utente (per l'esportazione dei dati)
+    @Query("SELECT pl FROM PostLike pl JOIN FETCH pl.log WHERE pl.user.id = :userId ORDER BY pl.createdAt")
+    List<com.cinemapp.entity.PostLike> findByLiker(@Param("userId") java.util.UUID userId);
 }

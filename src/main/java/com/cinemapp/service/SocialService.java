@@ -56,6 +56,7 @@ public class SocialService {
     private final WatchlistService watchlistService;
     private final NotificationService notificationService;
     private final FollowService followService;
+    private final ModerationService moderationService;
 
     // ---------- Recensioni ----------
 
@@ -66,8 +67,11 @@ public class SocialService {
     public List<FeedPostDto> getMediaReviews(String mediaType, String tmdbId, UUID viewerId) {
         String type = "tv".equals(mediaType) ? "tv" : "movie";
         // Le visioni scelte nel Match e non ancora votate non dicono niente sul titolo
+        // ...né quelle di chi è bloccato (in un senso o nell'altro)
+        Set<UUID> hidden = moderationService.hiddenFor(viewerId);
         List<MovieLog> logs = movieLogRepository.findByMedia(tmdbId, type).stream()
                 .filter(l -> l.getRating() != null)
+                .filter(l -> !hidden.contains(l.getUser().getId()))
                 .toList();
         return toPosts(logs, viewerId).stream()
                 .sorted(Comparator.comparingLong(
@@ -81,7 +85,12 @@ public class SocialService {
     @Transactional
     public UserProfileDto getUserProfile(UUID userId, UUID viewerId) {
         User user = findUser(userId);
-        List<MovieLog> logs = movieLogRepository.findDiaryByUserId(userId);
+        // Chi mi ha bloccato non ha più un profilo per me; chi ho bloccato sì, ma vuoto
+        if (moderationService.hasBlocked(userId, viewerId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Profilo non disponibile");
+        }
+        boolean blockedByMe = moderationService.hasBlocked(viewerId, userId);
+        List<MovieLog> logs = blockedByMe ? List.of() : movieLogRepository.findDiaryByUserId(userId);
         List<FeedPostDto> posts = toPosts(logs, viewerId);
 
         int filmCount = (int) posts.stream().map(FeedPostDto::getTmdbId).distinct().count();
@@ -115,7 +124,8 @@ public class SocialService {
                 .averageRating(averageRating)
                 .likesReceived(likesReceived)
                 .posts(posts)
-                .watchlist(watchlistService.getWatchlist(userId))
+                .watchlist(blockedByMe ? List.of() : watchlistService.getWatchlist(userId))
+                .blockedByMe(blockedByMe)
                 .followers(followService.followers(userId))
                 .following(followService.following(userId))
                 .followedByMe(followService.isFollowing(viewerId, userId))
@@ -367,6 +377,7 @@ public class SocialService {
     @Transactional
     public LikeResponse likePost(UUID logId, UUID userId) {
         MovieLog log = findLog(logId);
+        moderationService.requireNotBlocked(userId, log.getUser().getId());
         User user = findUser(userId);
 
         if (!postLikeRepository.existsByLogIdAndUserId(logId, userId)) {
@@ -405,9 +416,11 @@ public class SocialService {
     // ---------- Commenti ----------
 
     @Transactional(readOnly = true)
-    public List<CommentDto> getComments(UUID logId) {
+    public List<CommentDto> getComments(UUID logId, UUID viewerId) {
         findLog(logId);
+        Set<UUID> hidden = moderationService.hiddenFor(viewerId);
         return commentRepository.findByLogIdWithUser(logId).stream()
+                .filter(c -> !hidden.contains(c.getUser().getId()))
                 .map(this::toCommentDto)
                 .collect(Collectors.toList());
     }
@@ -425,6 +438,7 @@ public class SocialService {
 
         MovieLog log = findLog(logId);
         User user = findUser(request.getUserId());
+        moderationService.requireNotBlocked(user.getId(), log.getUser().getId());
 
         Comment comment = Comment.builder()
                 .log(log)

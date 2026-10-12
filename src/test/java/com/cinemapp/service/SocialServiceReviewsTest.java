@@ -33,7 +33,8 @@ class SocialServiceReviewsTest {
 
     private final SocialService service = new SocialService(logs, reviews, mock(UserRepository.class), likes,
             comments, mock(TmdbService.class), mock(WatchlistItemRepository.class),
-            mock(WatchlistService.class), mock(NotificationService.class), follows);
+            mock(WatchlistService.class), mock(NotificationService.class), follows,
+            mock(ModerationService.class));
 
     private MovieLog log(String name, int minutesAgo) {
         User author = User.builder().id(UUID.randomUUID()).username(name).build();

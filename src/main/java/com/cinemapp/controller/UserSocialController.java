@@ -7,6 +7,10 @@ import com.cinemapp.security.AuthFilter;
 import com.cinemapp.service.FollowService;
 import com.cinemapp.service.NotificationService;
 import com.cinemapp.service.PreferencesService;
+import com.cinemapp.service.ModerationService;
+import com.cinemapp.service.AccountService;
+import com.cinemapp.dto.user.ReportRequest;
+import com.cinemapp.dto.user.DeleteAccountRequest;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +35,8 @@ public class UserSocialController {
     private final FollowService followService;
     private final NotificationService notificationService;
     private final PreferencesService preferencesService;
+    private final ModerationService moderationService;
+    private final AccountService accountService;
 
     @GetMapping("/api/users/me/preferences")
     public ResponseEntity<PreferencesDto> getPreferences(@RequestAttribute(AuthFilter.USER_ID) UUID me) {
@@ -60,6 +66,50 @@ public class UserSocialController {
     public ResponseEntity<Void> unfollow(@PathVariable("user_id") UUID userId,
                                          @RequestAttribute(AuthFilter.USER_ID) UUID me) {
         followService.unfollow(me, userId);
+        return ResponseEntity.noContent().build();
+    }
+
+    // ---------- Blocchi e segnalazioni ----------
+
+    @PostMapping("/api/users/{user_id}/block")
+    public ResponseEntity<Void> block(@PathVariable("user_id") UUID userId,
+                                      @RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        moderationService.block(me, userId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/api/users/{user_id}/block")
+    public ResponseEntity<Void> unblock(@PathVariable("user_id") UUID userId,
+                                        @RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        moderationService.unblock(me, userId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/api/users/me/blocks")
+    public ResponseEntity<List<UserSummaryDto>> blocks(@RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        return ResponseEntity.ok(moderationService.blocked(me));
+    }
+
+    @PostMapping("/api/reports")
+    public ResponseEntity<Void> report(@RequestBody ReportRequest request,
+                                       @RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        moderationService.report(me, request);
+        return ResponseEntity.noContent().build();
+    }
+
+    // ---------- Account ----------
+
+    // Tutti i propri dati, da scaricare come file
+    @GetMapping("/api/users/me/export")
+    public ResponseEntity<Map<String, Object>> export(@RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        return ResponseEntity.ok(accountService.export(me));
+    }
+
+    // Cancellazione definitiva, con la password come conferma
+    @PostMapping("/api/users/me/delete")
+    public ResponseEntity<Void> deleteAccount(@RequestBody DeleteAccountRequest request,
+                                              @RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        accountService.delete(me, request.password());
         return ResponseEntity.noContent().build();
     }
 

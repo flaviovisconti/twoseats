@@ -25,6 +25,7 @@ public class FollowService {
     private final FollowRepository followRepository;
     private final UserRepository userRepository;
     private final NotificationService notificationService;
+    private final ModerationService moderationService;
 
     // Seguire due volte la stessa persona non crea doppioni
     @Transactional
@@ -33,6 +34,7 @@ public class FollowService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Non puoi seguire te stesso");
         }
         if (followRepository.existsByFollowerIdAndFollowedId(followerId, followedId)) return;
+        moderationService.requireNotBlocked(followerId, followedId);
 
         User follower = findUser(followerId);
         User followed = findUser(followedId);
@@ -75,8 +77,9 @@ public class FollowService {
         if (q.length() < 2) return List.of();
 
         Set<UUID> followed = followedIds(me);
+        Set<UUID> hidden = moderationService.hiddenFor(me);
         return userRepository.searchByUsername(q, PageRequest.of(0, 20)).stream()
-                .filter(u -> !u.getId().equals(me))
+                .filter(u -> !u.getId().equals(me) && !hidden.contains(u.getId()))
                 .map(u -> new UserSummaryDto(u.getId(), u.getUsername(), followed.contains(u.getId())))
                 .toList();
     }

@@ -25,4 +25,8 @@ public interface CommentRepository extends JpaRepository<Comment, UUID> {
     @org.springframework.data.jpa.repository.Modifying
     @Query("DELETE FROM Comment c WHERE c.log = :log")
     void deleteByLog(@Param("log") com.cinemapp.entity.MovieLog log);
+
+    // Commenti scritti da un utente (per l'esportazione dei dati)
+    @Query("SELECT c FROM Comment c JOIN FETCH c.log WHERE c.user.id = :userId ORDER BY c.createdAt")
+    List<Comment> findByAuthor(@Param("userId") java.util.UUID userId);
 }

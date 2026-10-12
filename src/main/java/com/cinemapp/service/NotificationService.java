@@ -24,11 +24,15 @@ public class NotificationService {
 
     private final NotificationRepository notificationRepository;
     private final SimpMessagingTemplate messagingTemplate;
+    private final com.cinemapp.repository.BlockRepository blockRepository;
 
     // Crea l'avviso (mai per le proprie azioni) e manda in tempo reale il nuovo numero di non lette
     @Transactional
     public void notify(User recipient, User actor, Notification.Type type, MovieLog log) {
         if (recipient.getId().equals(actor.getId())) return;
+        // Niente avvisi tra persone che si sono bloccate
+        if (blockRepository.existsByBlockerIdAndBlockedId(recipient.getId(), actor.getId())
+                || blockRepository.existsByBlockerIdAndBlockedId(actor.getId(), recipient.getId())) return;
 
         notificationRepository.save(Notification.builder()
                 .recipient(recipient)

@@ -106,8 +106,9 @@ public class SocialController {
     }
 
     @GetMapping("/api/social/posts/{log_id}/comments")
-    public ResponseEntity<List<CommentDto>> getComments(@PathVariable("log_id") UUID logId) {
-        return ResponseEntity.ok(socialService.getComments(logId));
+    public ResponseEntity<List<CommentDto>> getComments(@PathVariable("log_id") UUID logId,
+                                                        @RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        return ResponseEntity.ok(socialService.getComments(logId, me));
     }
 
     @PostMapping("/api/social/posts/{log_id}/comments")
