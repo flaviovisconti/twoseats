@@ -18,4 +18,8 @@ public interface MatchSessionRepository extends JpaRepository<MatchSession, UUID
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM MatchSession s WHERE s.roomCode = :roomCode")
     Optional<MatchSession> findByRoomCodeForUpdate(@Param("roomCode") String roomCode);
+
+    // Per i messaggi in tempo reale: l'utente è entrato in questa stanza?
+    @Query("SELECT COUNT(m) > 0 FROM MatchMember m WHERE m.session.roomCode = :roomCode AND m.user.id = :userId")
+    boolean isMember(@Param("roomCode") String roomCode, @Param("userId") UUID userId);
 }

@@ -26,7 +26,8 @@ class UserServiceTest {
     private final UserRepository users = mock(UserRepository.class);
     private final PasswordHasher hasher = new PasswordHasher();
     private final UserService service =
-            new UserService(users, hasher, new JwtService("una-chiave-di-prova-lunga-almeno-32-caratteri"));
+            new UserService(users, hasher, new JwtService("una-chiave-di-prova-lunga-almeno-32-caratteri"),
+                    new com.cinemapp.security.LoginAttempts(), org.mockito.Mockito.mock(com.cinemapp.security.TokenVersions.class));
 
     private User user(String password) {
         return User.builder().id(UUID.randomUUID()).username("anna").email("anna@mail.it").password(password).build();

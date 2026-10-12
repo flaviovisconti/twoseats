@@ -32,6 +32,10 @@ public class User {
     @Column(name = "disliked_seeds", columnDefinition = "TEXT")
     private String dislikedSeeds;    // titoli da non consigliare
 
+    // Sale quando l'utente cambia password o esce da tutti i dispositivi: i token vecchi non valgono più
+    @Column(name = "token_version")
+    private Integer tokenVersion;
+
     @Column(name = "subscriptions")
     private String subscriptions;    // id TMDB delle piattaforme a cui è abbonato, es. "8,119"
 }

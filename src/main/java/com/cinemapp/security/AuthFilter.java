@@ -22,6 +22,8 @@ public class AuthFilter extends OncePerRequestFilter {
     public static final String USER_ID = "authenticatedUserId";
 
     private final JwtService jwtService;
+    private final TokenVersions tokenVersions;
+    private final CorsSettings corsSettings;
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -37,26 +39,37 @@ public class AuthFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String header = request.getHeader("Authorization");
         if (header == null || !header.startsWith("Bearer ")) {
-            reject(response, "Accesso richiesto");
+            reject(request, response, "Accesso richiesto");
             return;
         }
 
         try {
-            UUID userId = jwtService.verify(header.substring("Bearer ".length()));
-            request.setAttribute(USER_ID, userId);
+            JwtService.Claims claims = jwtService.parse(header.substring("Bearer ".length()));
+            // Token di un account cancellato o di una versione vecchia (password cambiata, uscita ovunque)
+            Integer current = tokenVersions.current(claims.userId()).orElse(null);
+            if (current == null || current != claims.version()) {
+                reject(request, response, "Sessione scaduta: accedi di nuovo");
+                return;
+            }
+            request.setAttribute(USER_ID, claims.userId());
         } catch (JwtService.InvalidTokenException e) {
-            reject(response, e.getMessage());
+            reject(request, response, e.getMessage());
             return;
         }
 
         chain.doFilter(request, response);
     }
 
-    private void reject(HttpServletResponse response, String message) throws IOException {
+    private void reject(HttpServletRequest request, HttpServletResponse response, String message) throws IOException {
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType("application/json;charset=UTF-8");
         // Senza questa intestazione il browser nasconderebbe il 401 dietro un errore CORS
-        response.setHeader("Access-Control-Allow-Origin", "*");
+        // (solo per le origini ammesse)
+        String origin = request.getHeader("Origin");
+        if (origin != null && corsSettings.isAllowed(origin)) {
+            response.setHeader("Access-Control-Allow-Origin", origin);
+            response.setHeader("Vary", "Origin");
+        }
         response.getWriter().write("{\"status\":401,\"error\":\"Unauthorized\",\"message\":\""
                 + message.replace("\"", "'") + "\"}");
     }

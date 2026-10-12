@@ -6,6 +6,9 @@ import com.cinemapp.dto.auth.RegisterRequest;
 import com.cinemapp.entity.User;
 import com.cinemapp.repository.UserRepository;
 import com.cinemapp.security.JwtService;
+import com.cinemapp.security.LoginAttempts;
+import com.cinemapp.security.TokenVersions;
+import java.util.UUID;
 import com.cinemapp.security.PasswordHasher;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -19,6 +22,8 @@ public class UserService {
     private final UserRepository userRepository;
     private final PasswordHasher passwordHasher;
     private final JwtService jwtService;
+    private final LoginAttempts loginAttempts;
+    private final TokenVersions tokenVersions;
 
     @Transactional
     public AuthResponse registerUser(RegisterRequest request) {
@@ -59,10 +64,13 @@ public class UserService {
         ResponseStatusException wrong =
                 new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Email o password non corretti");
 
-        User user = userRepository.findByEmailIgnoreCase(email).orElseThrow(() -> wrong);
-        if (!passwordHasher.matches(request.getPassword(), user.getPassword())) {
+        loginAttempts.checkAllowed(email);
+        User user = userRepository.findByEmailIgnoreCase(email).orElse(null);
+        if (user == null || !passwordHasher.matches(request.getPassword(), user.getPassword())) {
+            loginAttempts.failed(email);
             throw wrong;
         }
+        loginAttempts.succeeded(email);
 
         // Account creato prima di BCrypt: sostituisco la password in chiaro con l'hash
         if (passwordHasher.needsUpgrade(user.getPassword())) {
@@ -72,12 +80,36 @@ public class UserService {
         return toResponse(user);
     }
 
+    // Cambio password: tutti gli altri dispositivi escono, questo riceve un token nuovo
+    @Transactional
+    public AuthResponse changePassword(UUID userId, String current, String next) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Utente non trovato"));
+        // 400 e non 401: per l'app un 401 vuol dire "sessione scaduta"
+        if (current == null || !passwordHasher.matches(current, user.getPassword())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La password attuale non è corretta");
+        }
+        if (next == null || next.length() < 8) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La nuova password deve avere almeno 8 caratteri");
+        }
+        user.setPassword(passwordHasher.hash(next));
+        userRepository.save(user);
+        tokenVersions.bump(userId);
+        return toResponse(userRepository.findById(userId).orElseThrow());
+    }
+
+    // "Esci da tutti i dispositivi": nessun token dato finora vale più, compreso quello attuale
+    public void logoutEverywhere(UUID userId) {
+        tokenVersions.bump(userId);
+    }
+
     private AuthResponse toResponse(User user) {
         return AuthResponse.builder()
                 .id(user.getId())
                 .username(user.getUsername())
                 .email(user.getEmail())
-                .token(jwtService.createToken(user.getId()))
+                .token(jwtService.createToken(user.getId(),
+                        user.getTokenVersion() == null ? 0 : user.getTokenVersion()))
                 .build();
     }
 }

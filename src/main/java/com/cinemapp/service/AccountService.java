@@ -44,6 +44,7 @@ public class AccountService {
     private final SeriesProgressRepository seriesProgressRepository;
     private final BlockRepository blockRepository;
     private final PasswordHasher passwordHasher;
+    private final com.cinemapp.security.TokenVersions tokenVersions;
     private final JdbcTemplate jdbc;
 
     // Tutti i dati dell'utente in un unico documento leggibile
@@ -136,6 +137,8 @@ public class AccountService {
         }
         jdbc.update("DELETE FROM match_sessions WHERE user1_id = ?", userId);
         jdbc.update("DELETE FROM users WHERE id = ?", userId);
+        // I token dell'account cancellato non devono più valere
+        tokenVersions.forget(userId);
     }
 
     private boolean columnExists(String table, String column) {

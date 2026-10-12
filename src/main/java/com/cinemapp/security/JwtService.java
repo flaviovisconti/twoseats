@@ -17,7 +17,9 @@ import java.util.Map;
 import java.util.UUID;
 
 // Token di accesso JWT firmati con HMAC-SHA256.
-// Il token dice "chi sei" (sub = id utente) e "fino a quando vale" (exp).
+// Il token dice "chi sei" (sub = id utente), "fino a quando vale" (exp) e la versione
+// dei token dell'utente (ver): quando l'utente cambia password o esce da tutti i dispositivi
+// la versione sale e i token vecchi smettono di valere.
 @Service
 public class JwtService {
 
@@ -34,15 +36,28 @@ public class JwtService {
         this.secret = secret.getBytes(StandardCharsets.UTF_8);
     }
 
+    public record Claims(UUID userId, int version) {
+    }
+
     public String createToken(UUID userId) {
+        return createToken(userId, 0);
+    }
+
+    public String createToken(UUID userId, int version) {
         long expiresAt = Instant.now().plus(VALIDITY).getEpochSecond();
-        String payload = base64Url(json.writeValueAsBytes(Map.of("sub", userId.toString(), "exp", expiresAt)));
+        String payload = base64Url(json.writeValueAsBytes(
+                Map.of("sub", userId.toString(), "exp", expiresAt, "ver", version)));
         String unsigned = HEADER + "." + payload;
         return unsigned + "." + sign(unsigned);
     }
 
     // Restituisce l'id utente se il token è integro e non scaduto, altrimenti lancia InvalidTokenException
     public UUID verify(String token) {
+        return parse(token).userId();
+    }
+
+    // Come verify, con anche la versione (0 per i token creati prima delle versioni)
+    public Claims parse(String token) {
         String[] parts = token == null ? new String[0] : token.split("\\.");
         if (parts.length != 3 || !HEADER.equals(parts[0])) {
             throw new InvalidTokenException("Token non valido");
@@ -60,7 +75,8 @@ public class JwtService {
             if (payload.get("exp").asLong() < Instant.now().getEpochSecond()) {
                 throw new InvalidTokenException("Sessione scaduta: accedi di nuovo");
             }
-            return UUID.fromString(payload.get("sub").asString());
+            JsonNode ver = payload.get("ver");
+            return new Claims(UUID.fromString(payload.get("sub").asString()), ver == null ? 0 : ver.asInt());
         } catch (InvalidTokenException e) {
             throw e;
         } catch (Exception e) {

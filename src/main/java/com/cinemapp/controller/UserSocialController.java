@@ -9,6 +9,9 @@ import com.cinemapp.service.NotificationService;
 import com.cinemapp.service.PreferencesService;
 import com.cinemapp.service.ModerationService;
 import com.cinemapp.service.AccountService;
+import com.cinemapp.service.UserService;
+import com.cinemapp.dto.auth.AuthResponse;
+import com.cinemapp.dto.user.ChangePasswordRequest;
 import com.cinemapp.dto.user.ReportRequest;
 import com.cinemapp.dto.user.DeleteAccountRequest;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -37,6 +40,7 @@ public class UserSocialController {
     private final PreferencesService preferencesService;
     private final ModerationService moderationService;
     private final AccountService accountService;
+    private final UserService userService;
 
     @GetMapping("/api/users/me/preferences")
     public ResponseEntity<PreferencesDto> getPreferences(@RequestAttribute(AuthFilter.USER_ID) UUID me) {
@@ -103,6 +107,20 @@ public class UserSocialController {
     @GetMapping("/api/users/me/export")
     public ResponseEntity<Map<String, Object>> export(@RequestAttribute(AuthFilter.USER_ID) UUID me) {
         return ResponseEntity.ok(accountService.export(me));
+    }
+
+    // Cambio password: gli altri dispositivi escono, questo riceve un token nuovo
+    @PostMapping("/api/users/me/password")
+    public ResponseEntity<AuthResponse> changePassword(@RequestBody ChangePasswordRequest request,
+                                                       @RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        return ResponseEntity.ok(userService.changePassword(me, request.currentPassword(), request.newPassword()));
+    }
+
+    // "Esci da tutti i dispositivi", compreso questo
+    @PostMapping("/api/users/me/logout-all")
+    public ResponseEntity<Void> logoutEverywhere(@RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        userService.logoutEverywhere(me);
+        return ResponseEntity.noContent().build();
     }
 
     // Cancellazione definitiva, con la password come conferma
