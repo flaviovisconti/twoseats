@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/feed_post.dart';
 import '../models/movie.dart';
+import '../models/watch_providers.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../providers/auth_provider.dart';
 import '../services/movie_service.dart';
 import '../services/social_service.dart';
@@ -12,6 +14,7 @@ import '../widgets/review_bottom_sheet.dart';
 import '../widgets/ui/common.dart';
 import '../widgets/ui/poster_image.dart';
 import '../widgets/ui/poster_tint.dart';
+import '../widgets/ui/provider_logos.dart';
 import '../widgets/ui/skeleton.dart';
 import '../widgets/ui/star_rating.dart';
 
@@ -37,12 +40,14 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
   // Parto dai dati che ho già (dalla Home o dalla ricerca) e li completo
   late Movie _movie = widget.movie;
   late Future<List<FeedPost>> _reviewsFuture;
+  late Future<WatchProviders> _providersFuture;
 
   @override
   void initState() {
     super.initState();
     _loadDetails();
     _reviewsFuture = _loadReviews();
+    _providersFuture = _movieService.getProviders(_movie.mediaType, _movie.id);
     _loadWatchlistStatus();
   }
 
@@ -53,7 +58,7 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
     if (userId == null) return;
     try {
       final inList =
-          await _watchlistService.contains(userId, _movie.mediaType, _movie.id);
+          await _watchlistService.contains(_movie.mediaType, _movie.id);
       if (mounted) setState(() => _inWatchlist = inList);
     } catch (_) {
       // Senza stato il pulsante resta nascosto
@@ -73,9 +78,9 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
 
     try {
       if (wasIn) {
-        await _watchlistService.remove(userId, _movie.mediaType, _movie.id);
+        await _watchlistService.remove(_movie.mediaType, _movie.id);
       } else {
-        await _watchlistService.add(userId, _movie.mediaType, _movie.id);
+        await _watchlistService.add(_movie.mediaType, _movie.id);
       }
     } catch (_) {
       if (!mounted) return;
@@ -109,9 +114,7 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
   }
 
   Future<List<FeedPost>> _loadReviews() {
-    final viewerId = context.read<AuthProvider>().user?["id"]?.toString();
-    return _socialService.getMediaReviews(
-        _movie.mediaType, _movie.id, viewerId);
+    return _socialService.getMediaReviews(_movie.mediaType, _movie.id);
   }
 
   Future<void> _openReview() async {
@@ -208,6 +211,8 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 32),
+                    _buildProviders(),
                     const SizedBox(height: 36),
                     _buildReviews(),
                   ],
@@ -315,6 +320,79 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  // Dove vederlo in Italia: abbonamento, noleggio, acquisto (dati JustWatch)
+  Widget _buildProviders() {
+    return FutureBuilder<WatchProviders>(
+      future: _providersFuture,
+      builder: (context, snapshot) {
+        // Mentre carica o se non risponde, la sezione semplicemente non c'è
+        final providers = snapshot.data;
+        if (providers == null) return const SizedBox.shrink();
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text("Dove vederlo", style: AppText.display(18)),
+            const SizedBox(height: 12),
+            if (providers.isEmpty)
+              const Text(
+                "Al momento non è disponibile in streaming in Italia.",
+                style: TextStyle(color: AppColors.textMuted),
+              )
+            else ...[
+              _providerRow("In abbonamento", providers.streaming),
+              _providerRow("A noleggio", providers.rent),
+              _providerRow("In acquisto", providers.buy),
+            ],
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                const Text(
+                  "Dati JustWatch",
+                  style: TextStyle(color: AppColors.textFaint, fontSize: 12),
+                ),
+                if (providers.link != null) ...[
+                  const Spacer(),
+                  TextButton.icon(
+                    onPressed: () => launchUrl(
+                      Uri.parse(providers.link!),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                    icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                    label: const Text("Tutte le offerte"),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _providerRow(String label, List<StreamingProvider> list) {
+    if (list.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 116,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                label,
+                style: const TextStyle(color: AppColors.textMuted, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+          Expanded(child: ProviderLogos(providers: list, size: 32, max: 8)),
+        ],
+      ),
     );
   }
 

@@ -15,6 +15,7 @@ class FeedPost {
   final int likeCount;
   final int commentCount;
   final bool likedByMe;
+  final bool byFollowed; // l'autore è qualcuno che segui
 
   FeedPost({
     required this.logId,
@@ -33,6 +34,7 @@ class FeedPost {
     required this.likeCount,
     required this.commentCount,
     required this.likedByMe,
+    this.byFollowed = false,
   });
 
   factory FeedPost.fromJson(Map<String, dynamic> json) {
@@ -53,6 +55,7 @@ class FeedPost {
       likeCount: (json["likeCount"] as num?)?.toInt() ?? 0,
       commentCount: (json["commentCount"] as num?)?.toInt() ?? 0,
       likedByMe: json["likedByMe"] as bool? ?? false,
+      byFollowed: json["byFollowed"] as bool? ?? false,
     );
   }
 }

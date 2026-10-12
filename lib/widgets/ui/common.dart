@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../services/api_client.dart';
 import '../../theme/app_theme.dart';
 
 // Avatar con l'iniziale dello username (non abbiamo foto profilo)
@@ -91,8 +92,10 @@ class MessageState extends StatelessWidget {
   }
 }
 
-// Messaggio d'errore leggibile al posto del testo grezzo dell'eccezione
+// Messaggio d'errore leggibile al posto del testo grezzo dell'eccezione.
+// Gli errori del backend hanno già un messaggio in italiano: si usa quello
 String friendlyError(Object error) {
+  if (error is ApiException) return error.message;
   final text = error.toString();
   if (text.contains("401") || text.contains("403")) {
     return "Email o password non corretti.";

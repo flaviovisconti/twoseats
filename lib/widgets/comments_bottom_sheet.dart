@@ -73,7 +73,7 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
 
     try {
       final comment =
-          await _socialService.addComment(widget.logId, userId, text);
+          await _socialService.addComment(widget.logId, text);
       if (!mounted) return;
       setState(() {
         _comments.add(comment);
@@ -112,7 +112,7 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
     if (confirmed != true) return;
 
     try {
-      await _socialService.deleteComment(comment.id, userId);
+      await _socialService.deleteComment(comment.id);
       if (!mounted) return;
       setState(() => _comments.remove(comment));
       widget.onCountChanged(_comments.length);

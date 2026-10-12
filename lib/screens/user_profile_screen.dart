@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/user_profile.dart';
 import '../providers/auth_provider.dart';
+import '../services/notification_service.dart';
 import '../services/social_service.dart';
 import '../services/watchlist_service.dart';
 import '../theme/app_theme.dart';
@@ -42,7 +43,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   @override
   void initState() {
     super.initState();
-    _profileFuture = _socialService.getUserProfile(widget.userId, _viewerId);
+    _profileFuture = _socialService.getUserProfile(widget.userId);
     WatchlistService.changes.addListener(_refresh);
   }
 
@@ -54,7 +55,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   Future<void> _refresh() async {
     if (!mounted) return;
-    final future = _socialService.getUserProfile(widget.userId, _viewerId);
+    final future = _socialService.getUserProfile(widget.userId);
     setState(() {
       _profileFuture = future;
     });
@@ -85,7 +86,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     );
     if (confirmed != true || !mounted) return;
 
-    context.read<AuthProvider>().logout();
+    NotificationService.stop();
+    await context.read<AuthProvider>().logout();
+    if (!mounted) return;
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(builder: (_) => const LoginScreen()),

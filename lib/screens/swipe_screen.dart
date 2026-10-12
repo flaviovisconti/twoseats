@@ -1,12 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:stomp_dart_client/stomp_dart_client.dart';
+import '../config/api_config.dart';
 import '../models/movie.dart';
-import '../services/movie_service.dart';
+import '../services/api_client.dart';
 import '../services/match_service.dart';
-import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui/common.dart';
 import '../widgets/ui/poster_image.dart';
@@ -16,16 +15,22 @@ import 'results_screen.dart';
 class SwipeScreen extends StatefulWidget {
   final String roomCode;
 
-  const SwipeScreen({super.key, required this.roomCode});
+  // Round già pronto (quando si arriva da "Nuovo round"): evita di richiederlo
+  final MatchRound? initialRound;
+
+  const SwipeScreen({super.key, required this.roomCode, this.initialRound});
 
   @override
   State<SwipeScreen> createState() => _SwipeScreenState();
 }
 
 class _SwipeScreenState extends State<SwipeScreen> {
-  final MovieService _movieService = MovieService();
   final MatchService _matchService = MatchService();
-  late Future<List<Movie>> _moviesFuture;
+  late Future<MatchRound> _roundFuture;
+  int _roundNumber = 1;
+
+  // Con le liste "Da vedere" il round nasce solo quando entrambi sono nella stanza
+  String? _waitingForPartner;
 
   List<Movie>? _allMovies;
   List<Movie>? _currentMovies;
@@ -46,22 +51,35 @@ class _SwipeScreenState extends State<SwipeScreen> {
 
   static const int _roundSize = 10;
 
-  String get _userId {
-    final user = context.read<AuthProvider>().user;
-    return user?["id"]?.toString() ?? "";
-  }
-
   @override
   void initState() {
     super.initState();
-    _moviesFuture = _movieService.getRoundMovies(widget.roomCode);
+    _roundFuture = widget.initialRound != null
+        ? Future.value(widget.initialRound!)
+        : _fetchRound();
     _initStomp();
+  }
+
+  // Chiede i titoli del round; se l'altra persona deve ancora entrare (409) riprova
+  Future<MatchRound> _fetchRound() async {
+    while (true) {
+      try {
+        final round = await _matchService.getRound(widget.roomCode);
+        if (mounted) setState(() => _waitingForPartner = null);
+        return round;
+      } on ApiException catch (e) {
+        if (e.statusCode != 409 || !mounted) rethrow;
+        setState(() => _waitingForPartner = e.message);
+        await Future.delayed(const Duration(seconds: 4));
+        if (!mounted) rethrow;
+      }
+    }
   }
 
   void _initStomp() {
     _stompClient = StompClient(
       config: StompConfig(
-        url: "ws://192.168.1.194:8080/ws-match/websocket",
+        url: ApiConfig.webSocketUrl,
         onConnect: _onConnect,
         onWebSocketError: (dynamic error) {
           debugPrint("WebSocket error: $error");
@@ -105,14 +123,18 @@ class _SwipeScreenState extends State<SwipeScreen> {
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
-        builder: (_) => ResultsScreen(matchedMovies: matchedMovies),
+        builder: (_) => ResultsScreen(
+          matchedMovies: matchedMovies,
+          roomCode: widget.roomCode,
+          round: _roundNumber,
+        ),
       ),
     );
   }
 
   void _sendSwipe(Movie movie, bool isLiked) {
     final future = _matchService
-        .sendSwipe(widget.roomCode, _userId, movie.id.toString(), isLiked)
+        .sendSwipe(widget.roomCode, movie.id.toString(), isLiked)
         .catchError((e) => debugPrint("Errore invio swipe: $e"));
     _pendingSwipes.add(future);
   }
@@ -124,7 +146,7 @@ class _SwipeScreenState extends State<SwipeScreen> {
     });
     try {
       await Future.wait(_pendingSwipes);
-      final status = await _matchService.finishMatch(widget.roomCode, _userId);
+      final status = await _matchService.finishMatch(widget.roomCode);
       if (status.bothFinished) {
         // Il partner aveva già finito: i risultati sono già qui
         _showResults(status.matchedTmdbIds);
@@ -191,10 +213,13 @@ class _SwipeScreenState extends State<SwipeScreen> {
         ),
       ),
       body: SafeArea(
-        child: FutureBuilder<List<Movie>>(
-          future: _moviesFuture,
+        child: FutureBuilder<MatchRound>(
+          future: _roundFuture,
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
+              if (_waitingForPartner != null) {
+                return _buildWaitingPartner();
+              }
               return const Center(child: CircularProgressIndicator());
             }
 
@@ -202,14 +227,18 @@ class _SwipeScreenState extends State<SwipeScreen> {
               return Center(
                 child: MessageState(
                   icon: Icons.cloud_off_rounded,
-                  title: "Film non disponibili",
+                  title: "Titoli non disponibili",
                   message: friendlyError(snapshot.error!),
                   isError: true,
                 ),
               );
             }
 
-            _allMovies ??= snapshot.data ?? [];
+            if (_allMovies == null && snapshot.data != null) {
+              _allMovies = snapshot.data!.items;
+              _roundNumber = snapshot.data!.round;
+            }
+            _allMovies ??= [];
             _currentMovies ??= _allMovies!.take(_roundSize).toList();
 
             if (_currentMovies!.isEmpty) {
@@ -278,6 +307,32 @@ class _SwipeScreenState extends State<SwipeScreen> {
               ),
             );
           },
+        ),
+      ),
+    );
+  }
+
+  // Liste "Da vedere": la stanza aspetta che entri anche l'altra persona
+  Widget _buildWaitingPartner() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text("Manca ancora qualcuno", style: AppText.display(28)),
+            const SizedBox(height: 10),
+            Text(
+              "Condividi il codice $_spacedCode. Il round partirà dalle liste Da vedere di entrambi appena entra l'altra persona.",
+              style: const TextStyle(color: AppColors.textMuted, fontSize: 16, height: 1.45),
+            ),
+            const SizedBox(height: 28),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: const LinearProgressIndicator(minHeight: 4),
+            ),
+          ],
         ),
       ),
     );

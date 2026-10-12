@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
+import '../services/notification_service.dart';
 import 'home_screen.dart';
 import 'search_screen.dart';
 import 'match_screen.dart';
@@ -13,6 +16,14 @@ class MainScreen extends StatefulWidget {
 
 class _MainScreenState extends State<MainScreen> {
   int _currentIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Notifiche in tempo reale finché si è dentro l'app
+    final userId = context.read<AuthProvider>().user?["id"]?.toString();
+    if (userId != null) NotificationService.start(userId);
+  }
 
   final List<Widget> _screens = const [
     HomeScreen(),

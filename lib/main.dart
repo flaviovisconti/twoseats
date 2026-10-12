@@ -2,28 +2,56 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'providers/auth_provider.dart';
 import 'screens/login_screen.dart';
+import 'screens/main_screen.dart';
+import 'services/api_client.dart';
+import 'services/notification_service.dart';
 import 'theme/app_theme.dart';
 
-void main() {
-  runApp(const MyApp());
+// Serve per tornare al login da qualsiasi punto quando la sessione scade
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+final GlobalKey<ScaffoldMessengerState> messengerKey = GlobalKey<ScaffoldMessengerState>();
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  final auth = AuthProvider();
+  final loggedIn = await auth.restoreSession();
+
+  // Token scaduto o non valido: si esce e si torna al login
+  ApiClient.onUnauthorized = () async {
+    NotificationService.stop();
+    await auth.logout();
+    navigatorKey.currentState?.pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (route) => false,
+    );
+    messengerKey.currentState?.showSnackBar(
+      const SnackBar(content: Text("Sessione scaduta: accedi di nuovo.")),
+    );
+  };
+
+  runApp(MyApp(auth: auth, loggedIn: loggedIn));
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  final AuthProvider auth;
+  final bool loggedIn;
+
+  const MyApp({super.key, required this.auth, required this.loggedIn});
 
   @override
   Widget build(BuildContext context) {
-    return MultiProvider(
-      providers: [
-        ChangeNotifierProvider(create: (_) => AuthProvider()),
-      ],
+    return ChangeNotifierProvider.value(
+      value: auth,
       child: MaterialApp(
         title: "Cinemapp",
         debugShowCheckedModeBanner: false,
+        navigatorKey: navigatorKey,
+        scaffoldMessengerKey: messengerKey,
         // Cinemapp si usa la sera, a luci basse: il tema è solo scuro
         theme: AppTheme.dark(),
         themeMode: ThemeMode.dark,
-        home: const LoginScreen(),
+        home: loggedIn ? const MainScreen() : const LoginScreen(),
       ),
     );
   }

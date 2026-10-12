@@ -84,8 +84,8 @@ class _FeedPostCardState extends State<FeedPostCard> {
 
     try {
       final status = wasLiked
-          ? await _socialService.unlikePost(widget.post.logId, userId)
-          : await _socialService.likePost(widget.post.logId, userId);
+          ? await _socialService.unlikePost(widget.post.logId)
+          : await _socialService.likePost(widget.post.logId);
       if (!mounted) return;
       setState(() {
         _liked = status.likedByMe;
@@ -210,14 +210,38 @@ class _FeedPostCardState extends State<FeedPostCard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                post.username,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 14,
-                ),
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      post.username,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                  if (post.byFollowed) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: ShapeDecoration(
+                        color: AppColors.accent.withOpacity(0.16),
+                        shape: const StadiumBorder(),
+                      ),
+                      child: const Text(
+                        "Lo segui",
+                        style: TextStyle(
+                          color: AppColors.accent,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
               const SizedBox(height: 2),
               Text(

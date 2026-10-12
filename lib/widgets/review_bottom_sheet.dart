@@ -42,7 +42,6 @@ class _ReviewBottomSheetState extends State<ReviewBottomSheet> {
 
     try {
       await _socialService.createLogPost(
-        userId,
         widget.tmdbId,
         widget.mediaType,
         _rating,

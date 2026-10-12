@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import '../models/home_section.dart';
-import '../providers/auth_provider.dart';
 import '../services/movie_service.dart';
 import '../services/watchlist_service.dart';
 import '../theme/app_theme.dart';
@@ -52,8 +50,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<List<HomeSection>> _load(String filter, {bool force = false}) {
     if (force) _cache.remove(filter);
     return _cache.putIfAbsent(filter, () {
-      final userId = context.read<AuthProvider>().user?["id"]?.toString();
-      return _movieService.getHome(userId, filter);
+      return _movieService.getHome(filter);
     });
   }
 
