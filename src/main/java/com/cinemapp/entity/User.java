@@ -21,4 +21,14 @@ public class User {
     
     @Column(nullable = false)
     private String password;
+
+    // Preferenze scelte nell'onboarding o dal profilo (null = mai impostate)
+    @Column(name = "favorite_genres")
+    private String favoriteGenres;   // id generi TMDB dei film, es. "28,35"
+
+    @Column(name = "liked_seeds", columnDefinition = "TEXT")
+    private String likedSeeds;       // titoli piaciuti indicati all'inizio, es. "movie:27205,tv:1396"
+
+    @Column(name = "disliked_seeds", columnDefinition = "TEXT")
+    private String dislikedSeeds;    // titoli da non consigliare
 }

@@ -35,6 +35,16 @@ public class MovieLog {
     @Column(name = "poster_path")
     private String posterPath;
 
+    // Dati per le statistiche, presi da TMDB una volta sola.
+    // genreIds null = non ancora recuperati; "" = recuperati ma TMDB non ne indica
+    @Column(name = "genre_ids")
+    private String genreIds;
+
+    private String director;       // regista (film) o ideatore (serie)
+
+    @Column(name = "runtime_minutes")
+    private Integer runtimeMinutes; // solo film
+
     @Column(name = "watch_date")
     private LocalDate watchDate;
 

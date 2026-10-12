@@ -30,4 +30,5 @@ public class FeedPostDto {
     private Long likeCount;
     private Long commentCount;
     private Boolean likedByMe;
+    private Boolean byFollowed; // l'autore è qualcuno che segui
 }

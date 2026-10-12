@@ -25,6 +25,12 @@ public interface MovieLogRepository extends JpaRepository<MovieLog, UUID> {
            "ORDER BY l.createdAt DESC NULLS LAST, l.watchDate DESC NULLS LAST")
     List<MovieLog> findDiaryByUserId(@Param("userId") UUID userId);
 
+    // Ultimi titoli registrati da un gruppo di utenti (le persone che segui)
+    @Query("SELECT l FROM MovieLog l WHERE l.user.id IN :userIds AND l.createdAt >= :since " +
+           "AND l.posterPath IS NOT NULL ORDER BY l.createdAt DESC")
+    List<MovieLog> findRecentByUsers(@Param("userIds") java.util.Collection<UUID> userIds,
+                                     @Param("since") LocalDateTime since, Pageable pageable);
+
     // Recensioni di un titolo, dalla più recente. I vecchi log senza tipo valgono come film
     @Query("SELECT l FROM MovieLog l JOIN FETCH l.user WHERE l.tmdbId = :tmdbId " +
            "AND (l.mediaType = :mediaType OR (:mediaType = 'movie' AND l.mediaType IS NULL)) " +

@@ -1,0 +1,81 @@
+package com.cinemapp.controller;
+
+import com.cinemapp.dto.notification.NotificationDto;
+import com.cinemapp.dto.user.PreferencesDto;
+import com.cinemapp.dto.user.UserSummaryDto;
+import com.cinemapp.security.AuthFilter;
+import com.cinemapp.service.FollowService;
+import com.cinemapp.service.NotificationService;
+import com.cinemapp.service.PreferencesService;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+// Persone: ricerca, seguire/smettere di seguire, notifiche
+@RestController
+@RequiredArgsConstructor
+public class UserSocialController {
+
+    private final FollowService followService;
+    private final NotificationService notificationService;
+    private final PreferencesService preferencesService;
+
+    @GetMapping("/api/users/me/preferences")
+    public ResponseEntity<PreferencesDto> getPreferences(@RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        return ResponseEntity.ok(preferencesService.get(me));
+    }
+
+    @PutMapping("/api/users/me/preferences")
+    public ResponseEntity<PreferencesDto> savePreferences(@RequestBody PreferencesDto prefs,
+                                                          @RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        return ResponseEntity.ok(preferencesService.save(me, prefs));
+    }
+
+    @GetMapping("/api/users/search")
+    public ResponseEntity<List<UserSummaryDto>> search(@RequestParam String query,
+                                                       @RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        return ResponseEntity.ok(followService.search(query, me));
+    }
+
+    @PostMapping("/api/users/{user_id}/follow")
+    public ResponseEntity<Void> follow(@PathVariable("user_id") UUID userId,
+                                       @RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        followService.follow(me, userId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/api/users/{user_id}/follow")
+    public ResponseEntity<Void> unfollow(@PathVariable("user_id") UUID userId,
+                                         @RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        followService.unfollow(me, userId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/api/notifications")
+    public ResponseEntity<List<NotificationDto>> notifications(@RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        return ResponseEntity.ok(notificationService.latest(me));
+    }
+
+    @GetMapping("/api/notifications/unread-count")
+    public ResponseEntity<Map<String, Long>> unreadCount(@RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        return ResponseEntity.ok(Map.of("count", notificationService.unreadCount(me)));
+    }
+
+    @PostMapping("/api/notifications/read-all")
+    public ResponseEntity<Void> markAllRead(@RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        notificationService.markAllRead(me);
+        return ResponseEntity.noContent().build();
+    }
+}

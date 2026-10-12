@@ -7,7 +7,9 @@ import com.cinemapp.dto.tmdb.TmdbMovieDto;
 import com.cinemapp.entity.MovieLog;
 import com.cinemapp.entity.WatchlistItem;
 import com.cinemapp.repository.MovieLogRepository;
+import com.cinemapp.repository.UserRepository;
 import com.cinemapp.repository.WatchlistItemRepository;
+import com.cinemapp.entity.User;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -39,6 +41,16 @@ public class HomeService {
     private final TmdbService tmdbService;
     private final MovieLogRepository movieLogRepository;
     private final WatchlistItemRepository watchlistItemRepository;
+    private final UserRepository userRepository;
+    private final FollowService followService;
+
+    // Generi dei film TMDB -> generi delle serie (le serie ne hanno alcuni diversi)
+    private static final Map<Integer, Integer> MOVIE_TO_TV_GENRE = Map.ofEntries(
+            Map.entry(28, 10759), Map.entry(12, 10759),   // azione, avventura -> Action & Adventure
+            Map.entry(878, 10765), Map.entry(14, 10765),  // fantascienza, fantasy -> Sci-Fi & Fantasy
+            Map.entry(10752, 10768),                      // guerra -> War & Politics
+            Map.entry(35, 35), Map.entry(18, 18), Map.entry(16, 16), Map.entry(99, 99),
+            Map.entry(80, 80), Map.entry(9648, 9648), Map.entry(10751, 10751), Map.entry(37, 37));
 
     // Un titolo da cui partire per chiedere consigli a TMDB
     private record Source(String mediaType, String tmdbId) {
@@ -73,9 +85,15 @@ public class HomeService {
                         .filter(w -> types.contains(w.getMediaType()))
                         .toList();
 
-        // Nei consigli personali niente titoli già visti né già messi in lista
+        User user = userId == null ? null : userRepository.findById(userId).orElse(null);
+        List<String> likedSeeds = user == null ? List.of() : PreferencesService.split(user.getLikedSeeds());
+        List<String> dislikedSeeds = user == null ? List.of() : PreferencesService.split(user.getDislikedSeeds());
+        List<String> favoriteGenres = user == null ? List.of() : PreferencesService.split(user.getFavoriteGenres());
+
+        // Nei consigli personali niente titoli già visti, già in lista o indicati come non graditi
         Set<String> personalExclude = new HashSet<>(seen);
         watchlist.forEach(w -> personalExclude.add(w.getMediaType() + ":" + w.getTmdbId()));
+        personalExclude.addAll(dislikedSeeds);
 
         List<MediaDto> top = toMedia(tmdbService.getTrending(trendingType(types)), null).stream()
                 .filter(m -> types.contains(m.getMediaType()))
@@ -94,19 +112,40 @@ public class HomeService {
                 .forEach(l -> sources.add(new Source(l.mediaTypeOrDefault(), l.getTmdbId())));
         watchlist.stream().limit(3)
                 .forEach(w -> sources.add(new Source(w.getMediaType(), w.getTmdbId())));
+        // Titoli indicati come piaciuti nell'onboarding: servono finché ci sono pochi voti
+        if (sources.size() < 4) {
+            likedSeeds.stream()
+                    .map(k -> k.split(":"))
+                    .filter(k -> types.contains(k[0]))
+                    .limit(4 - sources.size())
+                    .forEach(k -> sources.add(new Source(k[0], k[1])));
+        }
 
         if (!sources.isEmpty()) {
             List<MediaDto> picks = interleave(sources.stream()
                     .map(src -> toMedia(tmdbService.getRecommendations(src.mediaType(), src.tmdbId()),
                             src.mediaType()))
                     .toList());
-            String subtitle = liked.isEmpty()
-                    ? "In base alla tua lista Da vedere"
-                    : watchlist.isEmpty()
+            String subtitle = !liked.isEmpty() && !watchlist.isEmpty()
+                    ? "In base ai tuoi voti e alla tua lista Da vedere"
+                    : !liked.isEmpty()
                             ? "In base ai titoli che hai votato meglio"
-                            : "In base ai tuoi voti e alla tua lista Da vedere";
+                            : !watchlist.isEmpty()
+                                    ? "In base alla tua lista Da vedere"
+                                    : "In base ai titoli che ti sono piaciuti";
             addSection(sections, shown, personalExclude, "for_you", "Consigliati per te",
                     subtitle, false, picks);
+        } else if (!favoriteGenres.isEmpty()) {
+            // Nessun titolo da cui partire, ma generi preferiti: i più popolari di quei generi
+            List<MediaDto> picks = interleave(types.stream()
+                    .map(t -> {
+                        String genres = genresFor(t, favoriteGenres);
+                        return genres.isEmpty() ? List.<MediaDto>of()
+                                : toMedia(tmdbService.discoverByGenres(t, genres, 1), t);
+                    })
+                    .toList());
+            addSection(sections, shown, personalExclude, "for_you", "Consigliati per te",
+                    "In base ai generi che preferisci", false, picks);
         } else {
             // Nessun voto e lista vuota: i titoli di tendenza subito dopo la Top 10
             Set<String> exclude = new HashSet<>(personalExclude);
@@ -131,6 +170,24 @@ public class HomeService {
                     .ranked(true)
                     .items(top)
                     .build());
+        }
+
+        // 2b. Visti da chi segui, negli ultimi 30 giorni
+        Set<UUID> followed = followService.followedIds(userId);
+        if (!followed.isEmpty()) {
+            List<MediaDto> friends = movieLogRepository
+                    .findRecentByUsers(followed, LocalDateTime.now().minusDays(30), PageRequest.of(0, 60))
+                    .stream()
+                    .filter(l -> types.contains(l.mediaTypeOrDefault()))
+                    .map(l -> MediaDto.builder()
+                            .id(l.getTmdbId())
+                            .mediaType(l.mediaTypeOrDefault())
+                            .title(l.getMovieTitle())
+                            .posterPath(l.getPosterPath())
+                            .build())
+                    .toList();
+            addSection(sections, shown, Set.of(), "friends", "Visti da chi segui", null, false, friends,
+                    3);
         }
 
         // 3. Perché ti è piaciuto <titolo>
@@ -183,12 +240,18 @@ public class HomeService {
     // una riga con troppo pochi titoli non viene mostrata
     private void addSection(List<HomeSectionDto> sections, Set<String> shown, Set<String> exclude,
                             String key, String title, String subtitle, boolean ranked, List<MediaDto> items) {
+        addSection(sections, shown, exclude, key, title, subtitle, ranked, items, MIN_SECTION_SIZE);
+    }
+
+    private void addSection(List<HomeSectionDto> sections, Set<String> shown, Set<String> exclude,
+                            String key, String title, String subtitle, boolean ranked, List<MediaDto> items,
+                            int minSize) {
         List<MediaDto> filtered = items.stream()
                 .filter(m -> !shown.contains(m.key()) && !exclude.contains(m.key()))
                 .filter(distinctBy(MediaDto::key))
                 .limit(SECTION_SIZE)
                 .toList();
-        if (filtered.size() < MIN_SECTION_SIZE) return;
+        if (filtered.size() < minSize) return;
 
         filtered.forEach(m -> shown.add(m.key()));
         sections.add(HomeSectionDto.builder()
@@ -227,6 +290,17 @@ public class HomeService {
                 .title(pick.title())
                 .posterPath(pick.posterPath())
                 .build();
+    }
+
+    // Generi preferiti (salvati come generi dei film) nel formato di discover: "28|35" = l'uno O l'altro
+    private String genresFor(String type, List<String> movieGenres) {
+        return movieGenres.stream()
+                .map(Integer::valueOf)
+                .map(g -> "tv".equals(type) ? MOVIE_TO_TV_GENRE.get(g) : g)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .map(String::valueOf)
+                .collect(Collectors.joining("|"));
     }
 
     private String trendingType(List<String> types) {

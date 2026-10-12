@@ -22,4 +22,8 @@ public class UserProfileDto {
     private Long likesReceived;      // somma dei Mi piace ricevuti sui post
     private List<FeedPostDto> posts; // diario, dal più recente
     private List<com.cinemapp.dto.watchlist.WatchlistItemDto> watchlist; // da vedere, dal più recente
+    private Long followers;
+    private Long following;
+    private Boolean followedByMe;
+    private ProfileStatsDto stats;
 }

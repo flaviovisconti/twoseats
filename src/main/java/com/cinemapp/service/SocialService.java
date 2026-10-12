@@ -6,10 +6,12 @@ import com.cinemapp.dto.social.CreateLogPostRequest;
 import com.cinemapp.dto.social.FeedPostDto;
 import com.cinemapp.dto.social.LikeResponse;
 import com.cinemapp.dto.social.LogCount;
+import com.cinemapp.dto.social.ProfileStatsDto;
 import com.cinemapp.dto.social.UserProfileDto;
 import com.cinemapp.dto.tmdb.TmdbMovieDto;
 import com.cinemapp.entity.Comment;
 import com.cinemapp.entity.MovieLog;
+import com.cinemapp.entity.Notification;
 import com.cinemapp.entity.PostLike;
 import com.cinemapp.entity.Review;
 import com.cinemapp.entity.User;
@@ -49,6 +51,8 @@ public class SocialService {
     private final TmdbService tmdbService;
     private final WatchlistItemRepository watchlistItemRepository;
     private final WatchlistService watchlistService;
+    private final NotificationService notificationService;
+    private final FollowService followService;
 
     // ---------- Recensioni ----------
 
@@ -70,7 +74,8 @@ public class SocialService {
     @Transactional
     public UserProfileDto getUserProfile(UUID userId, UUID viewerId) {
         User user = findUser(userId);
-        List<FeedPostDto> posts = toPosts(movieLogRepository.findDiaryByUserId(userId), viewerId);
+        List<MovieLog> logs = movieLogRepository.findDiaryByUserId(userId);
+        List<FeedPostDto> posts = toPosts(logs, viewerId);
 
         int filmCount = (int) posts.stream().map(FeedPostDto::getTmdbId).distinct().count();
         int reviewCount = (int) posts.stream()
@@ -97,6 +102,10 @@ public class SocialService {
                 .likesReceived(likesReceived)
                 .posts(posts)
                 .watchlist(watchlistService.getWatchlist(userId))
+                .followers(followService.followers(userId))
+                .following(followService.following(userId))
+                .followedByMe(followService.isFollowing(viewerId, userId))
+                .stats(buildStats(logs))
                 .build();
     }
 
@@ -108,7 +117,7 @@ public class SocialService {
 
         // I log creati prima che salvassimo titolo e locandina vengono completati una volta sola
         for (MovieLog log : logs) {
-            if (log.getMovieTitle() == null) {
+            if (log.getMovieTitle() == null || log.getGenreIds() == null) {
                 fillMovieInfo(log);
             }
         }
@@ -121,6 +130,7 @@ public class SocialService {
         Set<UUID> likedByMe = currentUserId == null
                 ? Set.of()
                 : new HashSet<>(postLikeRepository.findLikedLogIds(currentUserId, logs));
+        Set<UUID> followed = followService.followedIds(currentUserId);
 
         return logs.stream()
                 .map(log -> {
@@ -143,6 +153,7 @@ public class SocialService {
                             .likeCount(likeCounts.getOrDefault(log.getId(), 0L))
                             .commentCount(commentCounts.getOrDefault(log.getId(), 0L))
                             .likedByMe(likedByMe.contains(log.getId()))
+                            .byFollowed(followed.contains(log.getUser().getId()))
                             .build();
                 })
                 .collect(Collectors.toList());
@@ -194,6 +205,7 @@ public class SocialService {
                     .user(user)
                     .build();
             postLikeRepository.saveAndFlush(like);
+            notificationService.notify(log.getUser(), user, Notification.Type.LIKE, log);
         }
 
         return getLikeStatus(logId, userId);
@@ -201,9 +213,11 @@ public class SocialService {
 
     @Transactional
     public LikeResponse unlikePost(UUID logId, UUID userId) {
-        findLog(logId);
-        postLikeRepository.findByLogIdAndUserId(logId, userId)
-                .ifPresent(postLikeRepository::delete);
+        MovieLog log = findLog(logId);
+        postLikeRepository.findByLogIdAndUserId(logId, userId).ifPresent(like -> {
+            postLikeRepository.delete(like);
+            notificationService.removeLike(userId, log);
+        });
         postLikeRepository.flush();
 
         return getLikeStatus(logId, userId);
@@ -248,7 +262,9 @@ public class SocialService {
                 .text(text)
                 .build();
 
-        return toCommentDto(commentRepository.save(comment));
+        CommentDto saved = toCommentDto(commentRepository.save(comment));
+        notificationService.notify(log.getUser(), user, Notification.Type.COMMENT, log);
+        return saved;
     }
 
     // Solo l'autore può cancellare il proprio commento
@@ -266,13 +282,75 @@ public class SocialService {
 
     // ---------- Metodi di supporto ----------
 
+    // Titolo, locandina e dati per le statistiche (generi, regista, durata), presi una volta sola
     private void fillMovieInfo(MovieLog log) {
         String type = log.mediaTypeOrDefault();
         TmdbMovieDto media = tmdbService.findMediaSafely(type, log.getTmdbId());
-        if (media != null) {
-            log.setMovieTitle("tv".equals(type) ? media.getName() : media.getTitle());
-            log.setPosterPath(media.getPosterPath());
+        if (media == null) return;
+
+        boolean isTv = "tv".equals(type);
+        log.setMovieTitle(isTv ? media.getName() : media.getTitle());
+        log.setPosterPath(media.getPosterPath());
+        log.setGenreIds(media.getGenres() == null ? "" : media.getGenres().stream()
+                .map(g -> String.valueOf(g.getId()))
+                .collect(Collectors.joining(",")));
+
+        if (isTv) {
+            log.setDirector(media.getCreatedBy() == null || media.getCreatedBy().isEmpty()
+                    ? null : media.getCreatedBy().get(0).getName());
+        } else {
+            log.setRuntimeMinutes(media.getRuntime());
+            log.setDirector(tmdbService.getDirector(log.getTmdbId()));
         }
+    }
+
+    // Statistiche dal diario: ore viste, generi preferiti, visioni per mese, regista più visto
+    private ProfileStatsDto buildStats(List<MovieLog> logs) {
+        long minutes = logs.stream()
+                .filter(l -> l.getRuntimeMinutes() != null)
+                .mapToLong(MovieLog::getRuntimeMinutes)
+                .sum();
+
+        Map<Long, String> genreNames = new java.util.HashMap<>();
+        tmdbService.getGenres("movie").forEach(g -> genreNames.put(g.getId(), g.getName()));
+        tmdbService.getGenres("tv").forEach(g -> genreNames.putIfAbsent(g.getId(), g.getName()));
+
+        Map<String, Long> genreCounts = new java.util.HashMap<>();
+        for (MovieLog l : logs) {
+            if (l.getGenreIds() == null || l.getGenreIds().isBlank()) continue;
+            for (String id : l.getGenreIds().split(",")) {
+                String name = genreNames.get(Long.valueOf(id));
+                if (name != null) genreCounts.merge(name, 1L, Long::sum);
+            }
+        }
+        List<ProfileStatsDto.NamedCount> topGenres = genreCounts.entrySet().stream()
+                .sorted(Map.Entry.<String, Long>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
+                .limit(3)
+                .map(e -> new ProfileStatsDto.NamedCount(e.getKey(), e.getValue()))
+                .toList();
+
+        // Ultimi 6 mesi, compreso quello in corso, dal più vecchio
+        String[] labels = {"gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"};
+        java.time.YearMonth now = java.time.YearMonth.now();
+        List<ProfileStatsDto.MonthCount> months = new java.util.ArrayList<>();
+        for (int i = 5; i >= 0; i--) {
+            java.time.YearMonth month = now.minusMonths(i);
+            long count = logs.stream()
+                    .filter(l -> l.getWatchDate() != null && java.time.YearMonth.from(l.getWatchDate()).equals(month))
+                    .count();
+            months.add(new ProfileStatsDto.MonthCount(month.toString(), labels[month.getMonthValue() - 1], count));
+        }
+
+        ProfileStatsDto.NamedCount topDirector = logs.stream()
+                .filter(l -> l.getDirector() != null && !"tv".equals(l.getMediaType()))
+                .collect(Collectors.groupingBy(MovieLog::getDirector, Collectors.counting()))
+                .entrySet().stream()
+                .filter(e -> e.getValue() >= 2)
+                .max(Map.Entry.<String, Long>comparingByValue().thenComparing(Map.Entry.comparingByKey()))
+                .map(e -> new ProfileStatsDto.NamedCount(e.getKey(), e.getValue()))
+                .orElse(null);
+
+        return new ProfileStatsDto(minutes, topGenres, months, topDirector);
     }
 
     private MovieLog findLog(UUID logId) {
