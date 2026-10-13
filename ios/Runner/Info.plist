@@ -2,17 +2,15 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Il backend in sviluppo usa http:// sulla rete di casa: iOS lo blocca senza questa eccezione.
-	     Da rimuovere quando il server avrà un indirizzo https. -->
+	<!-- L'app usa https://twoseatsapp.com. NSAllowsLocalNetworking permette solo le prove con il
+	     backend sul Mac (http sulla rete di casa); internet resta solo in https -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<key>NSAllowsArbitraryLoads</key>
-		<true/>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>TwoSeats si collega al server sulla tua rete locale.</string>
+	<string>Serve solo per le prove con un server sulla tua rete locale.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

@@ -5,6 +5,14 @@ import 'ui/common.dart';
 
 // Segnalazioni e blocchi, usati da recensioni, commenti e profili
 
+// Motivi di segnalazione, anche per il pannello dei moderatori
+const Map<String, String> reportReasons = {
+  "SPOILER": "Spoiler non segnalato",
+  "OFFENSIVE": "Offensivo, odio o molestie",
+  "SPAM": "Spam o pubblicità",
+  "OTHER": "Altro",
+};
+
 // Foglio per segnalare un contenuto. type: LOG, COMMENT, USER
 Future<void> showReportSheet(BuildContext context, {required String type, required String targetId}) {
   return showModalBottomSheet(
@@ -63,13 +71,6 @@ class _ReportSheetState extends State<_ReportSheet> {
   String? _reason;
   bool _sending = false;
 
-  static const _reasons = {
-    "SPOILER": "Spoiler non segnalato",
-    "OFFENSIVE": "Offensivo, odio o molestie",
-    "SPAM": "Spam o pubblicità",
-    "OTHER": "Altro",
-  };
-
   String get _what => switch (widget.type) {
         "COMMENT" => "il commento",
         "USER" => "l'utente",
@@ -115,7 +116,7 @@ class _ReportSheetState extends State<_ReportSheet> {
                 style: TextStyle(color: AppColors.textMuted),
               ),
               const SizedBox(height: 12),
-              for (final entry in _reasons.entries)
+              for (final entry in reportReasons.entries)
                 RadioListTile<String>(
                   value: entry.key,
                   groupValue: _reason,

@@ -4,4 +4,6 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Solo nelle build di debug: http verso il backend sul Mac. L'app pubblicata usa solo https -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>

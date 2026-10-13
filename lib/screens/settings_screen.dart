@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../config/api_config.dart';
 import '../providers/auth_provider.dart';
+import '../services/moderation_service.dart';
 import '../services/notification_service.dart';
 import '../services/user_service.dart';
 import '../services/watchlist_service.dart';
@@ -17,6 +18,7 @@ import '../widgets/ui/subscription_picker.dart';
 import 'about_screen.dart';
 import 'blocked_users_screen.dart';
 import 'login_screen.dart';
+import 'reports_screen.dart';
 
 // Impostazioni: preferenze, privacy, informazioni, uscita e cancellazione dell'account
 class SettingsScreen extends StatefulWidget {
@@ -29,6 +31,34 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   final UserService _userService = UserService();
   bool _exporting = false;
+
+  // Solo per i moderatori: la voce "Segnalazioni" con il numero da controllare
+  bool _moderator = false;
+  int _openReports = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadModeration();
+  }
+
+  Future<void> _loadModeration() async {
+    try {
+      final status = await ModerationService().status();
+      if (!mounted) return;
+      setState(() {
+        _moderator = status.moderator;
+        _openReports = status.open;
+      });
+    } catch (_) {
+      // Senza risposta la voce resta nascosta
+    }
+  }
+
+  Future<void> _openReportsScreen() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const ReportsScreen()));
+    _loadModeration();
+  }
 
   void _snack(String text) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
@@ -195,6 +225,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onTap: _exporting ? null : _exportData,
           ),
           _tile(Icons.privacy_tip_outlined, "Informativa sulla privacy", _openPrivacy),
+          if (_moderator) ...[
+            _section("Moderazione"),
+            ListTile(
+              leading: const Icon(Icons.flag_outlined),
+              title: const Text("Segnalazioni"),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_openReports > 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.accent,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        "$_openReports",
+                        style: const TextStyle(color: AppColors.onAccent, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  const Icon(Icons.chevron_right_rounded, color: AppColors.textFaint),
+                ],
+              ),
+              onTap: _openReportsScreen,
+            ),
+          ],
           _section("TwoSeats"),
           _tile(Icons.info_outline_rounded, "Informazioni e fonti dei dati", () {
             Navigator.push(context, MaterialPageRoute(builder: (_) => const AboutScreen()));

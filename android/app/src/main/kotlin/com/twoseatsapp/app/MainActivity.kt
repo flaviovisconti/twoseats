@@ -1,4 +1,4 @@
-package com.example.cinemapp_mobile
+package com.twoseatsapp.app
 
 import io.flutter.embedding.android.FlutterActivity
 
