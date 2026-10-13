@@ -99,9 +99,10 @@ public class HomeController {
                     .filter(p -> !isStore(p.getProviderName()))
                     .forEach(p -> all.putIfAbsent(p.getProviderId(), p));
         }
+        // Prima le piattaforme più diffuse in Italia (non devono finire oltre il limite), poi l'ordine di TMDB
         List<ProviderDto> list = all.values().stream()
-                .sorted(Comparator.comparing(
-                        (TmdbNamedDto p) -> p.getDisplayPriority() == null ? Integer.MAX_VALUE : p.getDisplayPriority()))
+                .sorted(Comparator.comparingInt((TmdbNamedDto p) -> italianRank(p.getProviderName()))
+                        .thenComparing(p -> p.getDisplayPriority() == null ? Integer.MAX_VALUE : p.getDisplayPriority()))
                 .limit(MAX_PROVIDERS)
                 .map(p -> new ProviderDto(p.getProviderId(), p.getProviderName(), p.getLogoPath()))
                 .toList();
@@ -152,6 +153,20 @@ public class HomeController {
     // Negozi dove si noleggia o si compra il singolo titolo: non sono abbonamenti
     private static final List<String> STORES = List.of(
             "store", "google play", "amazon video", "rakuten", "chili", "microsoft", "youtube", "justwatch");
+
+    private static final List<String> ITALIAN_ORDER = List.of(
+            "netflix", "amazon prime video", "disney", "now", "sky go", "rai", "infinity", "apple tv",
+            "paramount", "timvision", "discovery", "crunchyroll");
+
+    static int italianRank(String name) {
+        String n = name == null ? "" : name.toLowerCase(java.util.Locale.ROOT);
+        for (int i = 0; i < ITALIAN_ORDER.size(); i++) {
+            String key = ITALIAN_ORDER.get(i);
+            boolean match = key.equals("now") ? n.equals("now") || n.startsWith("now ") : n.contains(key);
+            if (match) return i;
+        }
+        return ITALIAN_ORDER.size();
+    }
 
     static boolean isStore(String name) {
         if (name == null) return true;
