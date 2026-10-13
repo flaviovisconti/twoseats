@@ -8,7 +8,9 @@ Wants=network-online.target
 User=twoseats
 WorkingDirectory=/opt/twoseats
 # secrets.properties viene letto dalla cartella di lavoro; l'app web sta in /opt/twoseats/web
-ExecStart=/usr/bin/java -Xms256m -Xmx2g -jar /opt/twoseats/app.jar --cinemapp.web-dir=/opt/twoseats/web --server.address=127.0.0.1
+# 4 GB riservati subito (AlwaysPreTouch): circa un terzo della RAM resta sempre occupata, così Oracle
+# non considera "inattiva" la macchina gratuita (CPU, rete e memoria tutte sotto il 15-20% per 7 giorni)
+ExecStart=/usr/bin/java -Xms4g -Xmx4g -XX:+AlwaysPreTouch -jar /opt/twoseats/app.jar --cinemapp.web-dir=/opt/twoseats/web --server.address=127.0.0.1
 Restart=always
 RestartSec=5
 SuccessExitStatus=143
