@@ -4,6 +4,7 @@ import com.cinemapp.dto.social.CommentDto;
 import com.cinemapp.dto.social.CreateCommentRequest;
 import com.cinemapp.dto.social.CreateLogPostRequest;
 import com.cinemapp.dto.social.FeedPostDto;
+import com.cinemapp.dto.social.FriendsFeedDto;
 import com.cinemapp.dto.social.LikeResponse;
 import com.cinemapp.dto.social.LogCount;
 import com.cinemapp.dto.social.ProfileStatsDto;
@@ -31,6 +32,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.util.Comparator;
+import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -77,6 +79,28 @@ public class SocialService {
                 .sorted(Comparator.comparingLong(
                         (FeedPostDto p) -> p.getLikeCount() + p.getCommentCount()).reversed())
                 .toList();
+    }
+
+    // ---------- Feed "Amici" ----------
+
+    static final int FEED_PAGE = 20;
+
+    // Le visioni votate di chi segui (escluso chi è bloccato in un senso o nell'altro).
+    // following = quante persone segui: l'app distingue "non segui nessuno" da "nessuna novità"
+    @Transactional
+    public FriendsFeedDto getFriendsFeed(UUID viewerId, LocalDateTime before) {
+        Set<UUID> hidden = moderationService.hiddenFor(viewerId);
+        Set<UUID> followed = new HashSet<>(followService.followedIds(viewerId));
+        followed.removeAll(hidden);
+        if (followed.isEmpty()) {
+            return new FriendsFeedDto(List.of(), 0, false);
+        }
+        List<MovieLog> logs = movieLogRepository.findFriendsFeed(followed,
+                before != null ? before : LocalDateTime.now().plusMinutes(1),
+                org.springframework.data.domain.PageRequest.of(0, FEED_PAGE + 1));
+        boolean hasMore = logs.size() > FEED_PAGE;
+        List<MovieLog> page = hasMore ? logs.subList(0, FEED_PAGE) : logs;
+        return new FriendsFeedDto(toPosts(page, viewerId), followed.size(), hasMore);
     }
 
     // ---------- Profilo ----------

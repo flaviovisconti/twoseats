@@ -4,6 +4,10 @@ import com.cinemapp.dto.social.CommentDto;
 import com.cinemapp.dto.social.CreateCommentRequest;
 import com.cinemapp.dto.social.CreateLogPostRequest;
 import com.cinemapp.dto.social.FeedPostDto;
+import com.cinemapp.dto.social.FriendsFeedDto;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.web.bind.annotation.RequestParam;
+import java.time.LocalDateTime;
 import com.cinemapp.dto.social.LikeResponse;
 import com.cinemapp.dto.social.UpdateLogRequest;
 import com.cinemapp.dto.social.UserProfileDto;
@@ -40,6 +44,14 @@ public class SocialController {
             @PathVariable("tmdb_id") String tmdbId,
             @RequestAttribute(AuthFilter.USER_ID) UUID me) {
         return ResponseEntity.ok(socialService.getMediaReviews(type, tmdbId, me));
+    }
+
+    // Feed "Amici" del proprio profilo; before = createdAt dell'ultima visione già caricata
+    @GetMapping("/api/social/feed")
+    public ResponseEntity<FriendsFeedDto> getFriendsFeed(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime before,
+            @RequestAttribute(AuthFilter.USER_ID) UUID me) {
+        return ResponseEntity.ok(socialService.getFriendsFeed(me, before));
     }
 
     // viewerId è opzionale: se presente, ogni post riporta anche likedByMe

@@ -8,7 +8,7 @@ KEY="${SSH_KEY:-$HOME/.ssh/oracle_twoseats}"
 SSH="ssh -i $KEY"
 BACKEND="$(cd "$(dirname "$0")/.." && pwd)"
 MOBILE="${MOBILE_DIR:-$BACKEND/../cinemapp_mobile}"
-FLUTTER="${FLUTTER:-$HOME/flutter/bin/flutter}"
+FLUTTER="${FLUTTER:-$HOME/flutter-3.47/bin/flutter}"
 
 echo "== Compilo il backend"
 (cd "$BACKEND" && ./mvnw -q -DskipTests package)
@@ -19,9 +19,12 @@ echo "== Compilo l'app web"
 # così nessun browser (né Cloudflare) usa la versione vecchia e l'app aperta si accorge dell'aggiornamento
 BUILD_ID="$(date +%Y%m%d%H%M%S)"
 WEB="$MOBILE/build/web"
-(cd "$MOBILE" && "$FLUTTER" build web --release --web-renderer canvaskit --pwa-strategy=none \
+(cd "$MOBILE" && "$FLUTTER" build web --release \
   --dart-define=BUILD_ID="$BUILD_ID")
 printf "%s" "$BUILD_ID" > "$WEB/build_id.txt"
+# Niente service worker: Flutter lo registra ancora per default (è deprecato) e servirebbe solo versioni vecchie
+perl -0pi -e 's/_flutter\.loader\.load\(\{\s*serviceWorkerSettings:\s*\{.*?\}\s*\}\);/_flutter.loader.load({});/s' "$WEB/flutter_bootstrap.js"
+grep -q "_flutter.loader.load({});" "$WEB/flutter_bootstrap.js" || { echo "service worker ancora presente"; exit 1; }
 sed -i '' "s#\"mainJsPath\":\"main.dart.js\"#\"mainJsPath\":\"main.dart.js?v=$BUILD_ID\"#" "$WEB/flutter_bootstrap.js"
 sed -i '' "s#src=\"flutter_bootstrap.js\"#src=\"flutter_bootstrap.js?v=$BUILD_ID\"#" "$WEB/index.html"
 grep -q "main.dart.js?v=$BUILD_ID" "$WEB/flutter_bootstrap.js" || { echo "flutter_bootstrap.js non aggiornato"; exit 1; }
