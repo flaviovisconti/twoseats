@@ -284,7 +284,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       child: Row(
         children: [
-          UserAvatar(username: username, size: 52, highlighted: true),
+          ValueListenableBuilder<int?>(
+            valueListenable: UserService.myAvatarVersion,
+            builder: (context, version, _) => UserAvatar(
+              username: username,
+              size: 52,
+              highlighted: true,
+              userId: user?["id"]?.toString(),
+              avatarVersion: version,
+            ),
+          ),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -313,7 +322,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _VisibilityRow(icon: Icons.public_rounded, text: "Username, diario con voti e recensioni, lista Da vedere, statistiche e follower."),
+            _VisibilityRow(icon: Icons.public_rounded, text: "Username, foto profilo, diario con voti e recensioni, lista Da vedere, statistiche e follower."),
             SizedBox(height: 12),
             _VisibilityRow(icon: Icons.lock_outline_rounded, text: "Email, abbonamenti e preferenze restano privati."),
             SizedBox(height: 12),

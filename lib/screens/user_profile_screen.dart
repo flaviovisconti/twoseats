@@ -7,7 +7,10 @@ import '../services/social_service.dart';
 import '../services/user_service.dart';
 import '../services/watchlist_service.dart';
 import '../theme/app_theme.dart';
+import 'package:image_picker/image_picker.dart';
 import '../widgets/feed_post_card.dart';
+import '../widgets/friends_feed.dart';
+import '../widgets/ui/pressable.dart';
 import '../widgets/ui/common.dart';
 import '../widgets/ui/monthly_bars.dart';
 import '../widgets/ui/poster_tile.dart';
@@ -41,6 +44,11 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   final UserService _userService = UserService();
   late Future<UserProfile> _profileFuture;
 
+  // Solo nel proprio profilo: "Il mio diario" oppure il feed "Amici"
+  bool _showFriends = false;
+  final GlobalKey<FriendsFeedState> _feedKey = GlobalKey<FriendsFeedState>();
+  bool _uploadingAvatar = false;
+
   String? get _viewerId => context.read<AuthProvider>().user?["id"]?.toString();
 
   bool get _isOwnProfile => widget.userId == _viewerId;
@@ -60,6 +68,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   Future<void> _refresh() async {
     if (!mounted) return;
+    if (_showFriends) _feedKey.currentState?.reload();
     final future = _socialService.getUserProfile(widget.userId);
     setState(() {
       _profileFuture = future;
@@ -134,6 +143,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
           final profile = snapshot.data!;
           _blocked = profile.blockedByMe;
+          if (_isOwnProfile) UserService.myAvatarVersion.value = profile.avatarVersion;
           final latestPoster =
               profile.posts.isNotEmpty ? profile.posts.first.posterPath : null;
 
@@ -147,6 +157,39 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   posterPath: latestPoster,
                   builder: (context, tint) => _buildHeader(profile, tint),
                 ),
+                if (_isOwnProfile)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: SegmentedButton<bool>(
+                        segments: const [
+                          ButtonSegment(value: false, label: Text("Il mio diario")),
+                          ButtonSegment(value: true, label: Text("Amici")),
+                        ],
+                        selected: {_showFriends},
+                        showSelectedIcon: false,
+                        onSelectionChanged: (value) => setState(() => _showFriends = value.first),
+                      ),
+                    ),
+                  ),
+                if (_showFriends) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 4),
+                    child: Text("Dai tuoi amici", style: AppText.display(22)),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(20, 0, 20, 14),
+                    child: Text(
+                      "Le ultime visioni delle persone che segui",
+                      style: TextStyle(color: AppColors.textMuted),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: FriendsFeed(key: _feedKey),
+                  ),
+                ] else ...[
                 _buildWatchlist(profile),
                 if (profile.logCount > 0) _buildRecapEntry(profile),
                 if (profile.stats != null && profile.logCount > 0)
@@ -172,6 +215,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                           ],
                         ),
                 ),
+                ],
                 const SizedBox(height: 16),
               ],
             ),
@@ -179,6 +223,111 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         },
       ),
     );
+  }
+
+  // Il proprio avatar: toccandolo si sceglie o si toglie la foto profilo
+  Widget _buildOwnAvatar(UserProfile profile) {
+    return Pressable(
+      onTap: _uploadingAvatar ? null : () => _changeAvatar(profile),
+      semanticLabel: profile.avatarVersion == null ? "Aggiungi una foto profilo" : "Cambia la foto profilo",
+      focusRadius: 40,
+      child: SizedBox(
+        width: 76,
+        height: 76,
+        child: Stack(
+          children: [
+            UserAvatar(
+              username: profile.username,
+              size: 72,
+              highlighted: true,
+              userId: profile.userId,
+              avatarVersion: profile.avatarVersion,
+            ),
+            if (_uploadingAvatar)
+              const Positioned.fill(
+                right: 4,
+                bottom: 4,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(color: Color(0x99141210), shape: BoxShape.circle),
+                  child: Center(
+                    child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.4)),
+                  ),
+                ),
+              ),
+            Positioned(
+              right: 0,
+              bottom: 0,
+              child: Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: AppColors.accent,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.background, width: 2),
+                ),
+                child: const Icon(Icons.photo_camera_rounded, size: 15, color: AppColors.onAccent),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _changeAvatar(UserProfile profile) async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+              child: Text("Foto profilo", style: AppText.display(20)),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text("Scegli una foto"),
+              subtitle: const Text("La ritagliamo in un quadrato", style: TextStyle(color: AppColors.textFaint)),
+              onTap: () => Navigator.pop(context, "pick"),
+            ),
+            if (profile.avatarVersion != null)
+              ListTile(
+                leading: const Icon(Icons.delete_outline_rounded, color: AppColors.error),
+                title: const Text("Togli la foto", style: TextStyle(color: AppColors.error)),
+                onTap: () => Navigator.pop(context, "remove"),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      if (choice == "remove") {
+        setState(() => _uploadingAvatar = true);
+        await UserService().removeAvatar();
+        messenger.showSnackBar(const SnackBar(content: Text("Foto tolta.")));
+      } else {
+        // L'app la riduce già prima di inviarla: meno attesa e meno dati
+        final file = await ImagePicker().pickImage(
+          source: ImageSource.gallery,
+          maxWidth: 1024,
+          maxHeight: 1024,
+          imageQuality: 88,
+        );
+        if (file == null || !mounted) return;
+        setState(() => _uploadingAvatar = true);
+        await UserService().uploadAvatar(await file.readAsBytes(), file.name);
+        messenger.showSnackBar(const SnackBar(content: Text("Foto profilo aggiornata.")));
+      }
+      await _refresh();
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(friendlyError(e))));
+    } finally {
+      if (mounted) setState(() => _uploadingAvatar = false);
+    }
   }
 
   Widget _buildLoading() {
@@ -220,10 +369,11 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         children: [
           Row(
             children: [
-              UserAvatar(
+              _isOwnProfile ? _buildOwnAvatar(profile) : UserAvatar(
                 username: profile.username,
                 size: 72,
-                highlighted: _isOwnProfile,
+                userId: profile.userId,
+                avatarVersion: profile.avatarVersion,
               ),
               const SizedBox(width: 16),
               Expanded(

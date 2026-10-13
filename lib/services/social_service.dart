@@ -27,6 +27,19 @@ class SocialService {
     return data.map((json) => FeedPost.fromJson(json as Map<String, dynamic>)).toList();
   }
 
+  // Feed "Amici": visioni votate di chi segui, 20 alla volta. before = data dell'ultima già caricata
+  Future<FriendsFeedPage> getFriendsFeed({DateTime? before}) async {
+    final data = await ApiClient.get(
+      "/social/feed",
+      query: before == null ? null : {"before": before.toIso8601String()},
+    ) as Map<String, dynamic>;
+    return FriendsFeedPage(
+      posts: (data["posts"] as List? ?? []).map((p) => FeedPost.fromJson(p as Map<String, dynamic>)).toList(),
+      following: (data["following"] as num?)?.toInt() ?? 0,
+      hasMore: data["hasMore"] as bool? ?? false,
+    );
+  }
+
   Future<UserProfile> getUserProfile(String userId) async {
     final data = await ApiClient.get("/social/users/$userId/profile");
     return UserProfile.fromJson(data as Map<String, dynamic>);
@@ -93,4 +106,13 @@ class SocialService {
   Future<void> deleteComment(String commentId) async {
     await ApiClient.delete("/social/comments/$commentId");
   }
+}
+
+// Una pagina del feed "Amici". following = quante persone segui (0: si invitano gli amici)
+class FriendsFeedPage {
+  final List<FeedPost> posts;
+  final int following;
+  final bool hasMore;
+
+  FriendsFeedPage({required this.posts, required this.following, required this.hasMore});
 }

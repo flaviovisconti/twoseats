@@ -23,14 +23,20 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   Future<void> _decide(ReportItem item, String action) async {
     if (action == "REMOVE") {
-      final what = item.type == "COMMENT" ? "il commento" : "la recensione";
+      final what = switch (item.type) {
+        "COMMENT" => "il commento",
+        "USER" => "la foto profilo",
+        _ => "la recensione",
+      };
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: Text("Togliere $what?"),
-          content: Text(item.type == "COMMENT"
-              ? "Il commento viene cancellato per tutti."
-              : "Il testo della recensione viene cancellato per tutti. Il titolo resta nel diario dell'autore, con il voto."),
+          content: Text(switch (item.type) {
+            "COMMENT" => "Il commento viene cancellato per tutti.",
+            "USER" => "La foto viene tolta: al suo posto torna l'iniziale del nome.",
+            _ => "Il testo della recensione viene cancellato per tutti. Il titolo resta nel diario dell'autore, con il voto.",
+          }),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: const Text("Annulla")),
             TextButton(
@@ -191,6 +197,16 @@ class _ReportCard extends StatelessWidget {
                         style: const TextStyle(color: AppColors.accent, fontWeight: FontWeight.w700),
                       ),
                     ),
+                  // Utente segnalato: la sua foto profilo, l'unica cosa che qui si può togliere
+                  if (item.type == "USER" && item.authorAvatarVersion != null && item.authorId != null) ...[
+                    const SizedBox(height: 8),
+                    UserAvatar(
+                      username: item.author ?? "",
+                      size: 72,
+                      userId: item.authorId,
+                      avatarVersion: item.authorAvatarVersion,
+                    ),
+                  ],
                   if (item.type != "USER") ...[
                     const SizedBox(height: 6),
                     Text(item.content!, style: const TextStyle(color: AppColors.textBody, height: 1.4)),

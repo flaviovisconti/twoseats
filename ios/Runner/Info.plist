@@ -9,6 +9,10 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Per scegliere la tua foto profilo.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Per scattare la tua foto profilo.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Serve solo per le prove con un server sulla tua rete locale.</string>
 	<key>CFBundleDevelopmentRegion</key>

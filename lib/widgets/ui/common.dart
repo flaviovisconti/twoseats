@@ -1,25 +1,31 @@
 import 'package:flutter/material.dart';
+import '../../config/api_config.dart';
 import '../../services/api_client.dart';
 import '../../theme/app_theme.dart';
 
-// Avatar con l'iniziale dello username (non abbiamo foto profilo)
+// Avatar: la foto profilo se c'è (userId + avatarVersion), altrimenti l'iniziale dello username.
+// avatarVersion entra nell'indirizzo: una foto nuova non viene confusa con quella vecchia in cache
 class UserAvatar extends StatelessWidget {
   final String username;
   final double size;
   final bool highlighted;
+  final String? userId;
+  final int? avatarVersion;
 
   const UserAvatar({
     super.key,
     required this.username,
     this.size = 36,
     this.highlighted = false,
+    this.userId,
+    this.avatarVersion,
   });
+
+  static String imageUrl(String userId, int version) => "${ApiConfig.webAppUrl}/avatars/$userId?v=$version";
 
   @override
   Widget build(BuildContext context) {
-    final initial = username.isNotEmpty ? username[0].toUpperCase() : "?";
-
-    return Container(
+    final initial = Container(
       width: size,
       height: size,
       alignment: Alignment.center,
@@ -28,9 +34,34 @@ class UserAvatar extends StatelessWidget {
         color: highlighted ? AppColors.accent : AppColors.surfaceHighest,
       ),
       child: Text(
-        initial,
+        username.isNotEmpty ? username[0].toUpperCase() : "?",
         style: AppText.display(size * 0.44).copyWith(
           color: highlighted ? AppColors.onAccent : AppColors.textPrimary,
+        ),
+      ),
+    );
+    if (userId == null || avatarVersion == null) return initial;
+
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        // Anello ambra per sé stessi, come l'iniziale evidenziata
+        border: highlighted ? Border.all(color: AppColors.accent, width: 2) : null,
+      ),
+      child: ClipOval(
+        child: Image.network(
+          imageUrl(userId!, avatarVersion!),
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          cacheWidth: (size * dpr).round(),
+          semanticLabel: "Foto profilo di $username",
+          // Mentre arriva e se non arriva: l'iniziale
+          frameBuilder: (context, child, frame, sync) => frame == null && !sync ? initial : child,
+          errorBuilder: (_, __, ___) => initial,
         ),
       ),
     );

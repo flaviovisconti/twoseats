@@ -127,7 +127,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         const SizedBox(height: 16),
         // Cosa sarà visibile, detto prima di creare l'account
         const Text(
-          "Gli altri vedranno il tuo username, il diario e le recensioni. L'email resta privata.",
+          "Gli altri vedranno il tuo username, la foto se la aggiungi, il diario e le recensioni. L'email resta privata.",
           textAlign: TextAlign.center,
           style: TextStyle(color: AppColors.textMuted, fontSize: 13, height: 1.4),
         ),

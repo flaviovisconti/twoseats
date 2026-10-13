@@ -6,13 +6,15 @@ class UserSummary {
   final String id;
   final String username;
   final bool followedByMe;
+  final int? avatarVersion;
 
-  UserSummary({required this.id, required this.username, required this.followedByMe});
+  UserSummary({required this.id, required this.username, required this.followedByMe, this.avatarVersion});
 
   factory UserSummary.fromJson(Map<String, dynamic> json) => UserSummary(
         id: json["id"]?.toString() ?? "",
         username: json["username"] as String? ?? "",
         followedByMe: json["followedByMe"] as bool? ?? false,
+        avatarVersion: (json["avatarVersion"] as num?)?.toInt(),
       );
 }
 
@@ -96,6 +98,24 @@ class UserService {
       "reason": reason,
       if (note != null && note.trim().isNotEmpty) "note": note.trim(),
     });
+  }
+
+  // ---------- Foto profilo ----------
+
+  // La propria foto (versione), per le Impostazioni e il profilo: null = nessuna foto
+  static final ValueNotifier<int?> myAvatarVersion = ValueNotifier(null);
+
+  // Il server la ritaglia, la riduce e toglie i dati nascosti; restituisce la nuova versione
+  Future<int> uploadAvatar(List<int> bytes, String filename) async {
+    final data = await ApiClient.postFile("/users/me/avatar", bytes, filename) as Map<String, dynamic>;
+    final version = (data["avatarVersion"] as num).toInt();
+    myAvatarVersion.value = version;
+    return version;
+  }
+
+  Future<void> removeAvatar() async {
+    await ApiClient.delete("/users/me/avatar");
+    myAvatarVersion.value = null;
   }
 
   // ---------- Account ----------

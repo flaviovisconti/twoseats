@@ -318,7 +318,7 @@ class _SearchScreenState extends State<SearchScreen> {
         final person = _people[index];
         return ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          leading: UserAvatar(username: person.username, size: 40),
+          leading: UserAvatar(username: person.username, size: 40, userId: person.id, avatarVersion: person.avatarVersion),
           title: Text(
             person.username,
             style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w700),

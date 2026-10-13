@@ -55,6 +55,7 @@ class ProfileStats {
 class UserProfile {
   final String userId;
   final String username;
+  final int? avatarVersion; // null: nessuna foto profilo, si mostra l'iniziale
   final int filmCount;
   final int logCount;
   final int reviewCount;
@@ -73,6 +74,7 @@ class UserProfile {
   UserProfile({
     required this.userId,
     required this.username,
+    this.avatarVersion,
     required this.filmCount,
     required this.logCount,
     required this.reviewCount,
@@ -96,6 +98,7 @@ class UserProfile {
     return UserProfile(
       userId: json["userId"]?.toString() ?? "",
       username: json["username"] as String? ?? "",
+      avatarVersion: (json["avatarVersion"] as num?)?.toInt(),
       filmCount: (json["filmCount"] as num?)?.toInt() ?? 0,
       logCount: (json["logCount"] as num?)?.toInt() ?? 0,
       reviewCount: (json["reviewCount"] as num?)?.toInt() ?? 0,

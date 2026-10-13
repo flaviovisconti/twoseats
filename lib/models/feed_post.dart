@@ -2,6 +2,7 @@ class FeedPost {
   final String logId;
   final String userId;
   final String username;
+  final int? avatarVersion; // null: nessuna foto profilo, si mostra l'iniziale
   final String tmdbId;
   final String mediaType;
   final String? movieTitle;
@@ -22,6 +23,7 @@ class FeedPost {
     required this.logId,
     required this.userId,
     required this.username,
+    this.avatarVersion,
     required this.tmdbId,
     this.mediaType = "movie",
     this.movieTitle,
@@ -47,6 +49,7 @@ class FeedPost {
       logId: json["logId"]?.toString() ?? "",
       userId: json["userId"]?.toString() ?? "",
       username: json["username"] as String? ?? "",
+      avatarVersion: (json["avatarVersion"] as num?)?.toInt(),
       tmdbId: json["tmdbId"]?.toString() ?? "",
       mediaType: json["mediaType"] == "tv" ? "tv" : "movie",
       movieTitle: json["movieTitle"] as String?,

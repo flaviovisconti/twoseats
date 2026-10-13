@@ -55,6 +55,14 @@ class ApiClient {
     return _handle(await http.delete(uri(path), headers: _headers));
   }
 
+  // Invio di un file (es. la foto profilo) come modulo multipart, nel campo "file"
+  static Future<dynamic> postFile(String path, List<int> bytes, String filename) async {
+    final request = http.MultipartRequest("POST", uri(path))
+      ..files.add(http.MultipartFile.fromBytes("file", bytes, filename: filename));
+    if (token != null) request.headers["Authorization"] = "Bearer $token";
+    return _handle(await http.Response.fromStream(await request.send()));
+  }
+
   static dynamic _handle(http.Response response) {
     final text = utf8.decode(response.bodyBytes);
 

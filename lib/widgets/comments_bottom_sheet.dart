@@ -201,7 +201,7 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              UserAvatar(username: comment.username, size: 32),
+              UserAvatar(username: comment.username, size: 32, userId: comment.userId, avatarVersion: comment.avatarVersion),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

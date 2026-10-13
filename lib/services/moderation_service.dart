@@ -12,6 +12,7 @@ class ReportItem {
   final int reports;
   final String? authorId;
   final String? author;
+  final int? authorAvatarVersion;
   final String? title;
   final String? content;
 
@@ -25,12 +26,13 @@ class ReportItem {
     required this.reports,
     this.authorId,
     this.author,
+    this.authorAvatarVersion,
     this.title,
     this.content,
   });
 
-  // Recensioni e commenti si possono togliere; per gli utenti si archivia soltanto
-  bool get canRemove => type != "USER" && content != null;
+  // Recensioni e commenti si possono togliere; per un utente, la sua foto profilo
+  bool get canRemove => type == "USER" ? authorAvatarVersion != null : content != null;
 
   factory ReportItem.fromJson(Map<String, dynamic> json) => ReportItem(
         id: json["id"].toString(),
@@ -42,6 +44,7 @@ class ReportItem {
         reports: (json["reports"] as num?)?.toInt() ?? 1,
         authorId: json["authorId"]?.toString(),
         author: json["author"] as String?,
+        authorAvatarVersion: (json["authorAvatarVersion"] as num?)?.toInt(),
         title: json["title"] as String?,
         content: json["content"] as String?,
       );

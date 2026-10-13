@@ -26,6 +26,8 @@ class FeedPostCard extends StatefulWidget {
 
   // Se true, toccando nome o avatar si apre il profilo dell'autore
   final bool openAuthorOnTap;
+  // "Lo segui" accanto al nome: inutile nel feed Amici, dove li segui tutti
+  final bool showFollowBadge;
 
   // Nella scheda del film il film è già in pagina: si mostra solo il voto
   final bool showMovie;
@@ -37,6 +39,7 @@ class FeedPostCard extends StatefulWidget {
     super.key,
     required this.post,
     this.openAuthorOnTap = true,
+    this.showFollowBadge = true,
     this.showMovie = true,
     this.onChanged,
   });
@@ -279,7 +282,7 @@ class _FeedPostCardState extends State<FeedPostCard> {
   Widget _buildHeader(FeedPost post) {
     final header = Row(
       children: [
-        UserAvatar(username: post.username, size: 36),
+        UserAvatar(username: post.username, size: 36, userId: post.userId, avatarVersion: post.avatarVersion),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -298,7 +301,7 @@ class _FeedPostCardState extends State<FeedPostCard> {
                       ),
                     ),
                   ),
-                  if (post.byFollowed) ...[
+                  if (post.byFollowed && widget.showFollowBadge) ...[
                     const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),

@@ -63,7 +63,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
             itemBuilder: (context, index) {
               final user = users[index];
               return ListTile(
-                leading: UserAvatar(username: user.username, size: 40),
+                leading: UserAvatar(username: user.username, size: 40, userId: user.id, avatarVersion: user.avatarVersion),
                 title: Text(user.username),
                 trailing: OutlinedButton(onPressed: () => _unblock(user), child: const Text("Sblocca")),
               );
