@@ -9,6 +9,7 @@ import 'services/api_client.dart';
 import 'services/email_link_service.dart';
 import 'services/invite_service.dart';
 import 'services/notification_service.dart';
+import 'services/update_checker.dart';
 import 'services/user_service.dart';
 import 'theme/app_theme.dart';
 
@@ -43,6 +44,8 @@ Future<void> main() async {
   };
 
   runApp(MyApp(auth: auth, loggedIn: loggedIn));
+  // Versione web: avvisa quando è stata pubblicata una versione nuova
+  UpdateChecker.start(messengerKey);
 }
 
 class MyApp extends StatelessWidget {
