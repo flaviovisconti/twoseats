@@ -36,6 +36,11 @@ public class User {
     @Column(name = "token_version")
     private Integer tokenVersion;
 
+    // false finché l'utente non apre il link dell'email di conferma.
+    // null negli account creati prima della verifica: valgono come confermati
+    @Column(name = "email_verified")
+    private Boolean emailVerified;
+
     @Column(name = "subscriptions")
     private String subscriptions;    // id TMDB delle piattaforme a cui è abbonato, es. "8,119"
 }

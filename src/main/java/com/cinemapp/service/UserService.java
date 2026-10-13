@@ -51,9 +51,16 @@ public class UserService {
                 .username(username)
                 .email(email)
                 .password(passwordHasher.hash(password))
+                .emailVerified(false)
                 .build();
         User saved = userRepository.save(user);
-        return toResponse(saved);
+        // Niente token: si entra dopo aver aperto il link dell'email di conferma
+        return AuthResponse.builder()
+                .id(saved.getId())
+                .username(saved.getUsername())
+                .email(saved.getEmail())
+                .emailVerified(false)
+                .build();
     }
 
     @Transactional
@@ -71,6 +78,12 @@ public class UserService {
             throw wrong;
         }
         loginAttempts.succeeded(email);
+
+        // Password giusta ma email mai confermata: 403, così l'app propone di rimandare l'email
+        if (Boolean.FALSE.equals(user.getEmailVerified())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Prima conferma la tua email: apri il link che ti abbiamo mandato a " + user.getEmail());
+        }
 
         // Account creato prima di BCrypt: sostituisco la password in chiaro con l'hash
         if (passwordHasher.needsUpgrade(user.getPassword())) {
@@ -108,6 +121,7 @@ public class UserService {
                 .id(user.getId())
                 .username(user.getUsername())
                 .email(user.getEmail())
+                .emailVerified(true)
                 .token(jwtService.createToken(user.getId(),
                         user.getTokenVersion() == null ? 0 : user.getTokenVersion()))
                 .build();

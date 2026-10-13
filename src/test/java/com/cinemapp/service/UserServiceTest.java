@@ -79,6 +79,43 @@ class UserServiceTest {
     }
 
     @Test
+    void dopoLaRegistrazioneNonSiEntraFinchéLEmailNonÈConfermata() {
+        when(users.save(any())).thenAnswer(inv -> {
+            User u = inv.getArgument(0);
+            u.setId(UUID.randomUUID());
+            return u;
+        });
+
+        var response = service.registerUser(new RegisterRequest("giulia", "giulia@mail.it", "password123"));
+
+        assertThat(response.getToken()).isNull();
+        assertThat(response.getEmailVerified()).isFalse();
+        verify(users).save(org.mockito.ArgumentMatchers.argThat(u -> Boolean.FALSE.equals(u.getEmailVerified())));
+    }
+
+    @Test
+    void emailNonConfermataDa403ConPasswordGiusta() {
+        User pending = user(hasher.hash("giusta123"));
+        pending.setEmailVerified(false);
+        when(users.findByEmailIgnoreCase("anna@mail.it")).thenReturn(Optional.of(pending));
+
+        assertThatThrownBy(() -> service.loginUser(new LoginRequest("anna@mail.it", "giusta123")))
+                .extracting(e -> ((ResponseStatusException) e).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        // Con la password sbagliata resta il solito 401: non si scopre che l'account esiste
+        assertThatThrownBy(() -> service.loginUser(new LoginRequest("anna@mail.it", "sbagliata")))
+                .extracting(e -> ((ResponseStatusException) e).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void gliAccountCreatiPrimaDellaVerificaEntranoComeSempre() {
+        when(users.findByEmailIgnoreCase("anna@mail.it")).thenReturn(Optional.of(user(hasher.hash("giusta123"))));
+
+        assertThat(service.loginUser(new LoginRequest("anna@mail.it", "giusta123")).getToken()).isNotBlank();
+    }
+
+    @Test
     void emailGiaUsataDa409() {
         when(users.existsByEmailIgnoreCase("anna@mail.it")).thenReturn(true);
 
