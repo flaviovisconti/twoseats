@@ -54,7 +54,8 @@ public class ModerationService {
     @Transactional(readOnly = true)
     public List<UserSummaryDto> blocked(UUID me) {
         return blockRepository.findByBlocker(me).stream()
-                .map(b -> new UserSummaryDto(b.getBlocked().getId(), b.getBlocked().getUsername(), false))
+                .map(b -> new UserSummaryDto(b.getBlocked().getId(), b.getBlocked().getUsername(), false,
+                        b.getBlocked().getAvatarVersion()))
                 .toList();
     }
 

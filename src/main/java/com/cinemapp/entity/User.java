@@ -41,6 +41,11 @@ public class User {
     @Column(name = "email_verified")
     private Boolean emailVerified;
 
+    // Momento dell'ultima foto profilo caricata (millisecondi): entra nell'indirizzo dell'immagine,
+    // così una foto nuova non viene confusa con quella in cache. null = nessuna foto, si mostra l'iniziale
+    @Column(name = "avatar_version")
+    private Long avatarVersion;
+
     @Column(name = "subscriptions")
     private String subscriptions;    // id TMDB delle piattaforme a cui è abbonato, es. "8,119"
 }

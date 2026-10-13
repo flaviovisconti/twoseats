@@ -137,6 +137,7 @@ public class AccountService {
         }
         jdbc.update("DELETE FROM match_sessions WHERE user1_id = ?", userId);
         jdbc.update("DELETE FROM email_tokens WHERE user_id = ?", userId);
+        jdbc.update("DELETE FROM user_avatars WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM users WHERE id = ?", userId);
         // I token dell'account cancellato non devono più valere
         tokenVersions.forget(userId);

@@ -33,8 +33,9 @@ class ReportReviewServiceTest {
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final CommentRepository comments = mock(CommentRepository.class);
     private final UserRepository users = mock(UserRepository.class);
+    private final AvatarService avatars = mock(AvatarService.class);
     private final ReportReviewService service =
-            new ReportReviewService(reports, logs, reviews, comments, users, "Flavio, anna");
+            new ReportReviewService(reports, logs, reviews, comments, users, avatars, "Flavio, anna");
 
     private final User moderator = User.builder().id(UUID.randomUUID()).username("flavio").build();
     private final User someone = User.builder().id(UUID.randomUUID()).username("mario").build();
@@ -104,12 +105,15 @@ class ReportReviewServiceTest {
     }
 
     @Test
-    void unUtenteSegnalatoSiPuoSoloArchiviare() {
+    void perUnUtenteSegnalatoTogliereVuolDireTogliereLaFotoProfilo() {
         Report r = report(Report.TargetType.USER, someone.getId().toString());
         when(reports.findById(r.getId())).thenReturn(Optional.of(r));
+        when(reports.findByTargetTypeAndTargetIdAndStatus(any(), any(), any())).thenReturn(List.of(r));
 
-        assertThatThrownBy(() -> service.decide(moderator.getId(), r.getId(), "REMOVE"))
-                .isInstanceOf(ResponseStatusException.class);
+        service.decide(moderator.getId(), r.getId(), "REMOVE");
+
+        verify(avatars).remove(someone.getId());
+        assertThat(r.getStatus()).isEqualTo("REMOVED");
     }
 
     private Report report(Report.TargetType type, String targetId) {

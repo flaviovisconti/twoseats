@@ -41,6 +41,7 @@ public class ReportReviewService {
     private final ReviewRepository reviewRepository;
     private final CommentRepository commentRepository;
     private final UserRepository userRepository;
+    private final AvatarService avatarService;
     private final Set<String> moderators;
 
     public ReportReviewService(ReportRepository reportRepository,
@@ -48,12 +49,14 @@ public class ReportReviewService {
                                ReviewRepository reviewRepository,
                                CommentRepository commentRepository,
                                UserRepository userRepository,
+                               AvatarService avatarService,
                                @Value("${cinemapp.moderators:}") String moderators) {
         this.reportRepository = reportRepository;
         this.logRepository = logRepository;
         this.reviewRepository = reviewRepository;
         this.commentRepository = commentRepository;
         this.userRepository = userRepository;
+        this.avatarService = avatarService;
         this.moderators = Arrays.stream(moderators.split(","))
                 .map(s -> s.trim().toLowerCase())
                 .filter(s -> !s.isEmpty())
@@ -85,7 +88,7 @@ public class ReportReviewService {
     }
 
     // Chiude tutte le segnalazioni aperte sullo stesso contenuto. REMOVE cancella la recensione
-    // (il film resta nel diario dell'autore) o il commento; per gli utenti si può solo archiviare
+    // (il film resta nel diario dell'autore), il commento, o per un utente la foto profilo
     @Transactional
     public void decide(UUID me, UUID reportId, String action) {
         requireModerator(me);
@@ -112,8 +115,8 @@ public class ReportReviewService {
             case LOG -> findLog(report).flatMap(reviewRepository::findByLog).ifPresent(reviewRepository::delete);
             case COMMENT -> parseId(report.getTargetId()).flatMap(commentRepository::findById)
                     .ifPresent(commentRepository::delete);
-            case USER -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Per un utente puoi solo archiviare la segnalazione e togliere i singoli contenuti");
+            // Per un utente si può togliere la foto profilo; i singoli contenuti si tolgono dalle loro segnalazioni
+            case USER -> parseId(report.getTargetId()).ifPresent(avatarService::remove);
         }
     }
 
@@ -145,7 +148,8 @@ public class ReportReviewService {
         }
         return new ReportItemDto(r.getId(), r.getTargetType().name(), r.getTargetId(), r.getReason().name(),
                 r.getNote(), r.getReporter() == null ? null : r.getReporter().getUsername(), r.getCreatedAt(), count,
-                author == null ? null : author.getId(), author == null ? null : author.getUsername(), title, content);
+                author == null ? null : author.getId(), author == null ? null : author.getUsername(),
+                author == null ? null : author.getAvatarVersion(), title, content);
     }
 
     private Optional<MovieLog> findLog(Report r) {

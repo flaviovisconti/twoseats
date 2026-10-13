@@ -80,7 +80,7 @@ public class FollowService {
         Set<UUID> hidden = moderationService.hiddenFor(me);
         return userRepository.searchByUsername(q, PageRequest.of(0, 20)).stream()
                 .filter(u -> !u.getId().equals(me) && !hidden.contains(u.getId()))
-                .map(u -> new UserSummaryDto(u.getId(), u.getUsername(), followed.contains(u.getId())))
+                .map(u -> new UserSummaryDto(u.getId(), u.getUsername(), followed.contains(u.getId()), u.getAvatarVersion()))
                 .toList();
     }
 

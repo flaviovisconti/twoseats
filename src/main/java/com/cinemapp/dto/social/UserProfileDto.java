@@ -15,6 +15,7 @@ import java.util.UUID;
 public class UserProfileDto {
     private UUID userId;
     private String username;
+    private Long avatarVersion;
     private Integer filmCount;       // film diversi registrati
     private Integer logCount;        // visioni totali (rewatch compresi)
     private Integer reviewCount;     // log con recensione scritta

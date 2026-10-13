@@ -17,6 +17,7 @@ public class FeedPostDto {
     private UUID logId;
     private UUID userId;
     private String username;
+    private Long avatarVersion;
     private String tmdbId;
     private String mediaType;
     private String movieTitle;

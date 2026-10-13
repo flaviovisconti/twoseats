@@ -142,6 +142,7 @@ public class SocialService {
         return UserProfileDto.builder()
                 .userId(user.getId())
                 .username(user.getUsername())
+                .avatarVersion(user.getAvatarVersion())
                 .filmCount(filmCount)
                 .logCount(posts.size())
                 .reviewCount(reviewCount)
@@ -190,6 +191,7 @@ public class SocialService {
                             .logId(log.getId())
                             .userId(log.getUser().getId())
                             .username(log.getUser().getUsername())
+                            .avatarVersion(log.getUser().getAvatarVersion())
                             .tmdbId(log.getTmdbId())
                             .mediaType(log.mediaTypeOrDefault())
                             .movieTitle(log.getMovieTitle())
@@ -592,6 +594,7 @@ public class SocialService {
                 .logId(comment.getLog().getId())
                 .userId(comment.getUser().getId())
                 .username(comment.getUser().getUsername())
+                .avatarVersion(comment.getUser().getAvatarVersion())
                 .text(comment.getText())
                 .createdAt(comment.getCreatedAt())
                 .build();

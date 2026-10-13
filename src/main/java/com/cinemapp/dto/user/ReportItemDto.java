@@ -16,6 +16,7 @@ public record ReportItemDto(
         long reports,
         UUID authorId,
         String author,
+        Long authorAvatarVersion,
         String title,
         String content) {
 }
