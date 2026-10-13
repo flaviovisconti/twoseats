@@ -4,7 +4,9 @@ import 'package:provider/provider.dart';
 import 'providers/auth_provider.dart';
 import 'screens/login_screen.dart';
 import 'screens/main_screen.dart';
+import 'screens/reset_password_screen.dart';
 import 'services/api_client.dart';
+import 'services/email_link_service.dart';
 import 'services/invite_service.dart';
 import 'services/notification_service.dart';
 import 'services/user_service.dart';
@@ -20,6 +22,8 @@ Future<void> main() async {
   GoogleFonts.config.allowRuntimeFetching = false;
   // Link d'invito al Match ("...?stanza=482913"): vale anche se prima bisogna accedere
   InviteService.readFromUrl();
+  // Link delle email: nuova password o esito della conferma dell'account
+  EmailLinkService.readFromUrl();
 
   final auth = AuthProvider();
   final loggedIn = await auth.restoreSession();
@@ -59,7 +63,11 @@ class MyApp extends StatelessWidget {
         // TwoSeats si usa la sera, a luci basse: il tema è solo scuro
         theme: AppTheme.dark(),
         themeMode: ThemeMode.dark,
-        home: loggedIn ? const MainScreen() : const LoginScreen(),
+        home: EmailLinkService.resetToken != null
+            ? ResetPasswordScreen(token: EmailLinkService.resetToken!)
+            : loggedIn
+                ? const MainScreen()
+                : const LoginScreen(),
       ),
     );
   }

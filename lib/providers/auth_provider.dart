@@ -37,8 +37,9 @@ class AuthProvider extends ChangeNotifier {
     return _authenticate(() => _authService.login(email, password));
   }
 
-  Future<bool> register(String username, String email, String password) async {
-    return _authenticate(() => _authService.register(username, email, password));
+  // Non fa entrare: prima va confermata l'email
+  Future<void> register(String username, String email, String password) async {
+    await _authService.register(username, email, password);
   }
 
   Future<bool> _authenticate(Future<Map<String, dynamic>> Function() call) async {

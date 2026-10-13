@@ -12,7 +12,9 @@ import '../services/notification_service.dart';
 import '../services/user_service.dart';
 import '../services/watchlist_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/password_rules.dart';
 import '../widgets/ui/common.dart';
+import '../widgets/ui/password_field.dart';
 import '../widgets/ui/genre_preferences_sheet.dart';
 import '../widgets/ui/subscription_picker.dart';
 import 'about_screen.dart';
@@ -334,11 +336,11 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
             style: TextStyle(height: 1.45),
           ),
           const SizedBox(height: 16),
-          TextField(
+          PasswordField(
             controller: _password,
-            obscureText: true,
+            label: "Password per confermare",
+            errorText: _error,
             onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(labelText: "Password per confermare", errorText: _error),
           ),
         ],
       ),
@@ -369,6 +371,7 @@ class _ChangePasswordDialog extends StatefulWidget {
 class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
   final TextEditingController _current = TextEditingController();
   final TextEditingController _next = TextEditingController();
+  final TextEditingController _confirm = TextEditingController();
   bool _saving = false;
   String? _error;
 
@@ -376,10 +379,11 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
   void dispose() {
     _current.dispose();
     _next.dispose();
+    _confirm.dispose();
     super.dispose();
   }
 
-  bool get _valid => _current.text.isNotEmpty && _next.text.length >= 8;
+  bool get _valid => _current.text.isNotEmpty && passwordProblem(_next.text, _confirm.text) == null;
 
   Future<void> _save() async {
     setState(() {
@@ -405,22 +409,25 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          TextField(
+          PasswordField(
             controller: _current,
-            obscureText: true,
+            label: "Password attuale",
             onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(labelText: "Password attuale"),
           ),
           const SizedBox(height: 12),
-          TextField(
+          PasswordField(
             controller: _next,
-            obscureText: true,
+            label: "Nuova password",
+            helperText: "Almeno 8 caratteri",
+            errorText: _error,
             onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              labelText: "Nuova password",
-              helperText: "Almeno 8 caratteri",
-              errorText: _error,
-            ),
+          ),
+          const SizedBox(height: 12),
+          PasswordField(
+            controller: _confirm,
+            label: "Ripeti la nuova password",
+            errorText: confirmFieldError(_next.text, _confirm.text),
+            onChanged: (_) => setState(() {}),
           ),
         ],
       ),

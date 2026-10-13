@@ -2,9 +2,11 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../widgets/ui/auth_layout.dart';
+import '../utils/password_rules.dart';
 import '../widgets/ui/common.dart';
+import '../widgets/ui/password_field.dart';
 import '../providers/auth_provider.dart';
-import 'onboarding_screen.dart';
+import 'check_email_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -17,28 +19,35 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _usernameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _confirmController = TextEditingController();
 
   bool _isLoading = false;
   String? _errorMessage;
 
   Future<void> _handleRegister() async {
+    final problem = passwordProblem(_passwordController.text, _confirmController.text);
+    if (problem != null) {
+      setState(() => _errorMessage = problem);
+      return;
+    }
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
 
     try {
-      final success = await context.read<AuthProvider>().register(
+      final email = _emailController.text.trim();
+      await context.read<AuthProvider>().register(
             _usernameController.text.trim(),
-            _emailController.text.trim(),
+            email,
             _passwordController.text,
           );
 
-      if (success && mounted) {
-        // Si riparte da zero: niente freccia per tornare alla registrazione
+      if (mounted) {
+        // Si entra dopo aver confermato l'email; niente freccia per tornare alla registrazione
         Navigator.pushAndRemoveUntil(
           context,
-          MaterialPageRoute(builder: (_) => const OnboardingScreen()),
+          MaterialPageRoute(builder: (_) => CheckEmailScreen(email: email)),
           (route) => false,
         );
       }
@@ -60,6 +69,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _usernameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _confirmController.dispose();
     super.dispose();
   }
 
@@ -88,16 +98,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
           decoration: const InputDecoration(labelText: "Email"),
         ),
         const SizedBox(height: 16),
-        TextField(
+        PasswordField(
           controller: _passwordController,
-          obscureText: true,
+          helperText: "Almeno 8 caratteri",
           autofillHints: _webSafe(const [AutofillHints.newPassword]),
+          textInputAction: TextInputAction.next,
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 16),
+        PasswordField(
+          controller: _confirmController,
+          label: "Ripeti la password",
+          errorText: confirmFieldError(_passwordController.text, _confirmController.text),
           textInputAction: TextInputAction.done,
+          onChanged: (_) => setState(() {}),
           onSubmitted: (_) => _handleRegister(),
-          decoration: const InputDecoration(
-            labelText: "Password",
-            helperText: "Almeno 8 caratteri",
-          ),
         ),
         const SizedBox(height: 24),
         if (_errorMessage != null) FormErrorText(_errorMessage!),
