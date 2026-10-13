@@ -15,7 +15,17 @@ echo "== Compilo il backend"
 JAR="$(ls "$BACKEND"/target/*.jar | grep -v plain | head -1)"
 
 echo "== Compilo l'app web"
-(cd "$MOBILE" && "$FLUTTER" build web --release --web-renderer canvaskit --pwa-strategy=none)
+# Codice di questa pubblicazione: finisce nell'app, in build_id.txt e negli indirizzi dei file,
+# così nessun browser (né Cloudflare) usa la versione vecchia e l'app aperta si accorge dell'aggiornamento
+BUILD_ID="$(date +%Y%m%d%H%M%S)"
+WEB="$MOBILE/build/web"
+(cd "$MOBILE" && "$FLUTTER" build web --release --web-renderer canvaskit --pwa-strategy=none \
+  --dart-define=BUILD_ID="$BUILD_ID")
+printf "%s" "$BUILD_ID" > "$WEB/build_id.txt"
+sed -i '' "s#\"mainJsPath\":\"main.dart.js\"#\"mainJsPath\":\"main.dart.js?v=$BUILD_ID\"#" "$WEB/flutter_bootstrap.js"
+sed -i '' "s#src=\"flutter_bootstrap.js\"#src=\"flutter_bootstrap.js?v=$BUILD_ID\"#" "$WEB/index.html"
+grep -q "main.dart.js?v=$BUILD_ID" "$WEB/flutter_bootstrap.js" || { echo "flutter_bootstrap.js non aggiornato"; exit 1; }
+grep -q "flutter_bootstrap.js?v=$BUILD_ID" "$WEB/index.html" || { echo "index.html non aggiornato"; exit 1; }
 
 echo "== Copio i file sul server"
 rsync -az -e "$SSH" "$JAR" "$SERVER:/tmp/app.jar"

@@ -53,11 +53,11 @@ class AccountEmailServiceTest {
         when(users.findByEmailIgnoreCase("anna@mail.it")).thenReturn(Optional.of(anna));
     }
 
-    // Il link mandato per email (ultimo parametro "link" di sendLink)
+    // Il link dell'email mandata ad anna
     private String sentLink() {
-        ArgumentCaptor<String> link = ArgumentCaptor.forClass(String.class);
-        verify(mail).sendLink(eq("anna@mail.it"), anyString(), anyString(), anyString(), anyString(), link.capture(), anyString());
-        return link.getValue();
+        ArgumentCaptor<MailMessage> message = ArgumentCaptor.forClass(MailMessage.class);
+        verify(mail).send(eq("anna@mail.it"), message.capture());
+        return message.getValue().link();
     }
 
     @Test
@@ -125,7 +125,7 @@ class AccountEmailServiceTest {
         service.requestReset("nessuno@mail.it");
         service.resendVerification("nessuno@mail.it");
 
-        verify(mail, never()).sendLink(any(), any(), any(), any(), any(), any(), any());
+        verify(mail, never()).send(any(), any());
     }
 
     @Test
@@ -135,7 +135,7 @@ class AccountEmailServiceTest {
 
         service.requestReset("anna@mail.it");
 
-        verify(mail, never()).sendLink(any(), any(), any(), any(), any(), any(), any());
+        verify(mail, never()).send(any(), any());
     }
 
     @Test
@@ -144,6 +144,6 @@ class AccountEmailServiceTest {
 
         service.resendVerification("anna@mail.it");
 
-        verify(mail, never()).sendLink(any(), any(), any(), any(), any(), any(), any());
+        verify(mail, never()).send(any(), any());
     }
 }

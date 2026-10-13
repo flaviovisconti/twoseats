@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Apre il database di TwoSeats (Neon) dal server, con le credenziali di /opt/twoseats/secrets.properties.
+#   twoseats-db                       console interattiva (si esce con \q)
+#   twoseats-db -c "SELECT ...;"      esegue un solo comando
+# Attenzione: le modifiche sono definitive. Neon permette di tornare indietro solo di qualche ora.
+set -euo pipefail
+S=/opt/twoseats/secrets.properties
+[ -r "$S" ] || { echo "Serve sudo: sudo twoseats-db"; exit 1; }
+value() { grep "^$1=" "$S" | cut -d= -f2-; }
+export PGUSER="$(value spring.datasource.username)"
+export PGPASSWORD="$(value spring.datasource.password)"
+exec psql "$(value spring.datasource.url | sed 's#^jdbc:##')" "$@"

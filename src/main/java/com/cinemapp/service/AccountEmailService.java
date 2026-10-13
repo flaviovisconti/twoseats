@@ -21,6 +21,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.UUID;
 
 // Conferma dell'email dopo la registrazione e recupero della password con un link via email.
@@ -101,11 +102,7 @@ public class AccountEmailService {
 
     private void sendVerificationTo(User user) {
         String link = publicUrl + "/api/auth/verify-email?token=" + newToken(user, EmailToken.Purpose.VERIFY, VERIFY_VALIDITY);
-        mailService.sendLink(user.getEmail(), "Conferma il tuo account TwoSeats",
-                "Ciao " + user.getUsername() + ", benvenuto su TwoSeats!",
-                "Manca solo un passaggio: conferma che questo indirizzo email è tuo.",
-                "Conferma l'email", link,
-                "Il link vale 24 ore. Se non ti sei registrato tu, ignora questa email.");
+        mailService.send(user.getEmail(), verificationMessage(user.getUsername(), link));
     }
 
     // ---------- Recupero della password ----------
@@ -116,12 +113,7 @@ public class AccountEmailService {
                 .filter(u -> underLimit(u, EmailToken.Purpose.RESET))
                 .ifPresent(user -> {
                     String link = publicUrl + "/?reset=" + newToken(user, EmailToken.Purpose.RESET, RESET_VALIDITY);
-                    mailService.sendLink(user.getEmail(), "Reimposta la password di TwoSeats",
-                            "Nuova password per " + user.getUsername(),
-                            "Abbiamo ricevuto una richiesta per cambiare la password del tuo account.",
-                            "Scegli una nuova password", link,
-                            "Il link vale un'ora e si può usare una volta sola. Se non l'hai chiesto tu, "
-                                    + "ignora questa email: la password resta quella di prima.");
+                    mailService.send(user.getEmail(), resetMessage(user.getUsername(), link));
                 });
     }
 
@@ -142,6 +134,43 @@ public class AccountEmailService {
         userRepository.save(user);
         tokenRepository.useAll(user.getId(), EmailToken.Purpose.RESET, LocalDateTime.now());
         tokenVersions.bump(user.getId());
+    }
+
+    // ---------- Testi delle email ----------
+
+    static MailMessage verificationMessage(String username, String link) {
+        return new MailMessage(
+                "Benvenuto su TwoSeats 🍿 Conferma la tua email",
+                "Un clic e il tuo posto in sala è pronto.",
+                "Il tuo posto è quasi pronto, " + username + "!",
+                "Grazie per esserti registrato su TwoSeats. Conferma il tuo indirizzo email e potrai entrare: "
+                        + "ci vuole un secondo.",
+                "Conferma la mia email",
+                link,
+                List.of(
+                        new MailMessage.Highlight("📖", "Il tuo diario",
+                                "Tieni traccia di film e serie che guardi, con voti e recensioni."),
+                        new MailMessage.Highlight("🍿", "Cosa guardo stasera?",
+                                "Consigli in base al tuo umore e alle piattaforme a cui sei abbonato."),
+                        new MailMessage.Highlight("🎬", "Il Match",
+                                "Scegliete insieme cosa guardare: votate i titoli e vince quello che piace a tutti.")),
+                "Il link vale 24 ore. Se non ti sei registrato tu, ignora questa email: senza conferma l'account "
+                        + "non si attiva.");
+    }
+
+    static MailMessage resetMessage(String username, String link) {
+        return new MailMessage(
+                "Reimposta la password di TwoSeats",
+                "Il link vale un'ora: scegli la tua nuova password.",
+                "Nuova password in arrivo",
+                "Ciao " + username + ", abbiamo ricevuto una richiesta per cambiare la password del tuo account "
+                        + "TwoSeats. Premi il pulsante e scegline una nuova.",
+                "Scegli una nuova password",
+                link,
+                List.of(new MailMessage.Highlight("🔒", "Per la tua sicurezza",
+                        "Dopo il cambio usciamo da tutti i dispositivi in cui avevi fatto l'accesso.")),
+                "Il link vale un'ora e si può usare una volta sola. Se non hai chiesto tu il cambio, ignora "
+                        + "questa email: la tua password resta quella di sempre.");
     }
 
     // ---------- Codici ----------
