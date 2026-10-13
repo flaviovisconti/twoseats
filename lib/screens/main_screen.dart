@@ -4,6 +4,7 @@ import '../providers/auth_provider.dart';
 import '../services/invite_service.dart';
 import '../services/notification_service.dart';
 import '../services/user_service.dart';
+import '../widgets/ui/match_icon.dart';
 import 'match_lobby_screen.dart';
 import 'home_screen.dart';
 import 'search_screen.dart';
@@ -68,10 +69,10 @@ class _MainScreenState extends State<MainScreen> {
   }
 
   static const _destinations = [
-    (icon: Icons.home_outlined, selected: Icons.home_rounded, label: "Home"),
-    (icon: Icons.search_rounded, selected: Icons.manage_search_rounded, label: "Cerca"),
-    (icon: Icons.weekend_outlined, selected: Icons.weekend_rounded, label: "Match"),
-    (icon: Icons.person_outline_rounded, selected: Icons.person_rounded, label: "Profilo"),
+    (icon: Icon(Icons.home_outlined), selected: Icon(Icons.home_rounded), label: "Home"),
+    (icon: Icon(Icons.search_rounded), selected: Icon(Icons.manage_search_rounded), label: "Cerca"),
+    (icon: MatchIcon(), selected: MatchIcon(filled: true), label: "Match"),
+    (icon: Icon(Icons.person_outline_rounded), selected: Icon(Icons.person_rounded), label: "Profilo"),
   ];
 
   final List<Widget> _screens = const [
@@ -99,8 +100,8 @@ class _MainScreenState extends State<MainScreen> {
               destinations: [
                 for (final d in _destinations)
                   NavigationRailDestination(
-                    icon: Icon(d.icon),
-                    selectedIcon: Icon(d.selected),
+                    icon: d.icon,
+                    selectedIcon: d.selected,
                     label: Text(d.label),
                   ),
               ],
@@ -126,7 +127,7 @@ class _MainScreenState extends State<MainScreen> {
         onDestinationSelected: (index) => setState(() => _currentIndex = index),
         destinations: [
           for (final d in _destinations)
-            NavigationDestination(icon: Icon(d.icon), selectedIcon: Icon(d.selected), label: d.label),
+            NavigationDestination(icon: d.icon, selectedIcon: d.selected, label: d.label),
         ],
       ),
     );

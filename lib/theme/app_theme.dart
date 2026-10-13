@@ -249,7 +249,7 @@ class AppTheme {
               BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
         ),
       ),
-      dialogTheme: DialogTheme(
+      dialogTheme: DialogThemeData(
         backgroundColor: AppColors.surface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),

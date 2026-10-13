@@ -5,6 +5,7 @@ import '../services/movie_service.dart';
 import '../services/user_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui/common.dart';
+import '../widgets/ui/match_icon.dart';
 import '../widgets/ui/poster_tile.dart';
 import '../widgets/ui/skeleton.dart';
 import '../widgets/ui/pressable.dart';
@@ -176,7 +177,7 @@ class _TonightScreenState extends State<TonightScreen> {
   // "Non sai decidere?": porta a Sorprendimi con le scelte già fatte qui
   Widget _buildSurpriseEntry() {
     return _ShortcutCard(
-      icon: Icons.casino_outlined,
+      icon: const Icon(Icons.casino_outlined),
       title: "Sorprendimi",
       subtitle: "Un titolo a caso, scelto per te",
       highlighted: true,
@@ -196,7 +197,7 @@ class _TonightScreenState extends State<TonightScreen> {
   // Si guarda in compagnia: la scheda Match
   Widget _buildMatchEntry() {
     return _ShortcutCard(
-      icon: Icons.weekend_outlined,
+      icon: const MatchIcon(filled: true),
       title: "Scegliete in due",
       subtitle: "Votate insieme con il Match",
       onTap: () => MainScreen.openTab(context, MainScreen.matchTab),
@@ -355,7 +356,7 @@ class _TonightScreenState extends State<TonightScreen> {
 
 // Scorciatoia compatta in cima a Stasera
 class _ShortcutCard extends StatelessWidget {
-  final IconData icon;
+  final Widget icon;
   final String title;
   final String subtitle;
   final bool highlighted;
@@ -383,7 +384,7 @@ class _ShortcutCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: AppColors.accent),
+            IconTheme(data: const IconThemeData(color: AppColors.accent, size: 24), child: icon),
             const SizedBox(height: 10),
             Text(title, style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w700)),
             const SizedBox(height: 2),

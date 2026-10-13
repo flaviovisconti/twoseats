@@ -7,6 +7,7 @@ import '../services/user_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui/auth_layout.dart';
 import '../widgets/ui/common.dart';
+import '../widgets/ui/match_icon.dart';
 import '../widgets/ui/pressable.dart';
 import '../widgets/ui/subscription_picker.dart';
 import 'match_lobby_screen.dart';
@@ -126,7 +127,7 @@ class _MatchScreenState extends State<MatchScreen> {
                   Expanded(
                     child: _ModeTile(
                       selected: !_joinMode,
-                      icon: Icons.weekend_rounded,
+                      icon: const MatchIcon(filled: true),
                       title: "Crea una stanza",
                       subtitle: "Organizzi tu",
                       onTap: () => setState(() => _joinMode = false),
@@ -136,7 +137,7 @@ class _MatchScreenState extends State<MatchScreen> {
                   Expanded(
                     child: _ModeTile(
                       selected: _joinMode,
-                      icon: Icons.dialpad_rounded,
+                      icon: const Icon(Icons.dialpad_rounded),
                       title: "Ho un codice",
                       subtitle: "Entra da ospite",
                       onTap: () => setState(() => _joinMode = true),
@@ -459,7 +460,7 @@ class _MatchScreenState extends State<MatchScreen> {
 // Una delle due strade del Match: organizzare o entrare con un codice
 class _ModeTile extends StatelessWidget {
   final bool selected;
-  final IconData icon;
+  final Widget icon;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
@@ -490,7 +491,10 @@ class _ModeTile extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, color: selected ? AppColors.onAccent : AppColors.accent, size: 28),
+              IconTheme(
+                data: IconThemeData(color: selected ? AppColors.onAccent : AppColors.accent, size: 28),
+                child: icon,
+              ),
               const SizedBox(height: 14),
               Text(
                 title,
