@@ -59,6 +59,8 @@ class NotificationService {
 
   static StompClient? _stomp;
   static Timer? _fallback;
+  // Collegamento in tempo reale attivo: finché c'è, niente controlli periodici
+  static bool _connected = false;
 
   Future<List<AppNotification>> latest() async {
     final data = await ApiClient.get("/notifications") as List;
@@ -79,8 +81,8 @@ class NotificationService {
     }
   }
 
-  // Dopo il login: aggiornamenti in tempo reale, più un controllo ogni minuto
-  // nel caso la connessione WebSocket cada
+  // Dopo il login: aggiornamenti in tempo reale. Il controllo periodico parte solo se il collegamento
+  // è caduto, e ogni 5 minuti: ogni richiesta sveglia il database (Neon), che altrimenti può dormire
   static void start(String userId) {
     stop();
     refreshCount();
@@ -92,6 +94,9 @@ class NotificationService {
         stompConnectHeaders: {"Authorization": "Bearer ${ApiClient.token}"},
         reconnectDelay: const Duration(seconds: 10),
         onConnect: (_) {
+          _connected = true;
+          // Riconnessi (es. il telefono era in standby): il numero potrebbe essere cambiato nel frattempo
+          refreshCount();
           _stomp?.subscribe(
             destination: "/topic/notifications/$userId",
             callback: (frame) {
@@ -100,11 +105,18 @@ class NotificationService {
             },
           );
         },
-        onWebSocketError: (dynamic error) => debugPrint("WebSocket notifiche: $error"),
+        onWebSocketError: (dynamic error) {
+          _connected = false;
+          debugPrint("WebSocket notifiche: $error");
+        },
+        onWebSocketDone: () => _connected = false,
+        onDisconnect: (_) => _connected = false,
       ),
     );
     _stomp!.activate();
-    _fallback = Timer.periodic(const Duration(minutes: 1), (_) => refreshCount());
+    _fallback = Timer.periodic(const Duration(minutes: 5), (_) {
+      if (!_connected) refreshCount();
+    });
   }
 
   static void stop() {
@@ -112,6 +124,7 @@ class NotificationService {
     _stomp = null;
     _fallback?.cancel();
     _fallback = null;
+    _connected = false;
     unread.value = 0;
   }
 }
