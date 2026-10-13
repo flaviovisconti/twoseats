@@ -94,7 +94,7 @@ public class ModerationService {
                 .reason(reason)
                 .note(note == null || note.isEmpty() ? null : note)
                 .build());
-        // Finché non c'è un pannello di moderazione, le segnalazioni si vedono nel log del server
+        // Le segnalazioni si gestiscono dal pannello dei moderatori (ReportReviewService)
         log.warn("Nuova segnalazione: {} {} per {}", type, request.targetId(), reason);
     }
 
