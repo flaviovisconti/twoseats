@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import '../models/home_section.dart';
 import '../services/movie_service.dart';
 import '../services/notification_service.dart';
@@ -23,8 +24,8 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final MovieService _movieService = MovieService();
 
-  bool _showMovies = true;
-  bool _showTv = true;
+  // Stesse scelte (e stesso ordine) di Stasera e Sorprendimi
+  String _filter = "all";
 
   // Una richiesta per filtro: tornando a un filtro già visto non si ricarica
   final Map<String, Future<List<HomeSection>>> _cache = {};
@@ -50,11 +51,6 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(_cache.clear);
   }
 
-  String get _filter {
-    if (_showMovies && _showTv) return "all";
-    return _showMovies ? "movie" : "tv";
-  }
-
   Future<List<HomeSection>> _load(String filter, {bool force = false}) {
     if (force) _cache.remove(filter);
     return _cache.putIfAbsent(filter, () {
@@ -72,26 +68,20 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  // Almeno uno dei due filtri resta sempre attivo
-  void _toggle({required bool movies}) {
-    setState(() {
-      if (movies) {
-        if (_showMovies && !_showTv) return;
-        _showMovies = !_showMovies;
-      } else {
-        if (_showTv && !_showMovies) return;
-        _showTv = !_showTv;
-      }
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final filter = _filter;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text("TwoSeats"),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SvgPicture.asset("assets/images/twoseats_mark.svg", height: 30, excludeFromSemantics: true),
+            const SizedBox(width: 8),
+            const Text("TwoSeats"),
+          ],
+        ),
         actions: [
           // Campanella con il numero di notifiche non lette
           ValueListenableBuilder<int>(
@@ -117,22 +107,18 @@ class _HomeScreenState extends State<HomeScreen> {
           preferredSize: const Size.fromHeight(56),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Row(
-              children: [
-                _FilterButton(
-                  label: "Film",
-                  icon: Icons.local_movies_outlined,
-                  selected: _showMovies,
-                  onTap: () => _toggle(movies: true),
-                ),
-                const SizedBox(width: 8),
-                _FilterButton(
-                  label: "Serie TV",
-                  icon: Icons.live_tv_rounded,
-                  selected: _showTv,
-                  onTap: () => _toggle(movies: false),
-                ),
-              ],
+            child: SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: "movie", label: Text("Film")),
+                  ButtonSegment(value: "tv", label: Text("Serie TV")),
+                  ButtonSegment(value: "all", label: Text("Entrambi")),
+                ],
+                selected: {_filter},
+                showSelectedIcon: false,
+                onSelectionChanged: (value) => setState(() => _filter = value.first),
+              ),
             ),
           ),
         ),
@@ -166,7 +152,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const MessageState(
                 icon: Icons.movie_filter_outlined,
                 title: "Niente da mostrare",
-                message: "Riprova tra poco: i titoli arrivano da TMDB.",
+                message: "Non riusciamo a caricare i titoli. Controlla la connessione e riprova.",
               ),
             );
           }
@@ -255,40 +241,6 @@ class _TonightEntry extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _FilterButton extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _FilterButton({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return FilterChip(
-      label: Text(label),
-      avatar: Icon(
-        icon,
-        size: 18,
-        color: selected ? AppColors.onAccent : AppColors.textMuted,
-      ),
-      selected: selected,
-      showCheckmark: false,
-      onSelected: (_) => onTap(),
-      labelStyle: TextStyle(
-        color: selected ? AppColors.onAccent : AppColors.textBody,
-        fontWeight: FontWeight.w700,
-      ),
-      side: BorderSide(color: selected ? AppColors.accent : AppColors.line),
     );
   }
 }

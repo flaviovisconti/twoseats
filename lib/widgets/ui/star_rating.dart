@@ -19,7 +19,7 @@ class StarRating extends StatelessWidget {
             return Icon(
               _iconFor(index, rating),
               size: size,
-              color: index < rating ? AppColors.accent : AppColors.line,
+              color: index < rating ? AppColors.accent : AppColors.lineStrong,
             );
           }),
         ),
@@ -74,7 +74,7 @@ class StarRatingInput extends StatelessWidget {
               return Icon(
                 _iconFor(index, value),
                 size: size,
-                color: index < value ? AppColors.accent : AppColors.line,
+                color: index < value ? AppColors.accent : AppColors.lineStrong,
               );
             }),
           ),

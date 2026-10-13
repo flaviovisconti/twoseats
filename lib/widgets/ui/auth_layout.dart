@@ -1,4 +1,6 @@
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import '../../theme/app_theme.dart';
 
 // Struttura comune di accesso e registrazione: il fascio di luce del proiettore
@@ -22,17 +24,8 @@ class AuthLayout extends StatelessWidget {
     return Scaffold(
       appBar: showBack ? AppBar(backgroundColor: Colors.transparent) : null,
       extendBodyBehindAppBar: true,
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: RadialGradient(
-            center: const Alignment(1.1, -1.15),
-            radius: 1.25,
-            colors: [
-              AppColors.accent.withOpacity(0.18),
-              AppColors.background.withOpacity(0),
-            ],
-          ),
-        ),
+      body: CustomPaint(
+        painter: const _ProjectorBeam(),
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
@@ -42,6 +35,15 @@ class AuthLayout extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: SvgPicture.asset(
+                        "assets/images/twoseats_mark.svg",
+                        height: 44,
+                        semanticsLabel: "TwoSeats",
+                      ),
+                    ),
+                    const SizedBox(height: 20),
                     Text(title, style: AppText.display(40)),
                     const SizedBox(height: 10),
                     Text(
@@ -91,4 +93,44 @@ class FormErrorText extends StatelessWidget {
       ),
     );
   }
+}
+
+// Il fascio del proiettore: un cono di luce ambra che entra dall'alto a destra e si apre
+// verso il basso a sinistra, sfumando nel buio della sala
+class _ProjectorBeam extends CustomPainter {
+  const _ProjectorBeam();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final apex = Offset(w + 24, -24);
+    final beam = Path()
+      ..moveTo(apex.dx, apex.dy)
+      ..lineTo(-w * 0.15, h * 0.42)
+      ..lineTo(-w * 0.05, h * 0.78)
+      ..close();
+    final paint = Paint()
+      ..shader = ui.Gradient.linear(
+        apex,
+        Offset(0, h * 0.6),
+        [AppColors.accent.withOpacity(0.20), AppColors.accent.withOpacity(0.0)],
+      )
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 40);
+    canvas.drawPath(beam, paint);
+    // La lampada: un punto più caldo dove nasce il fascio
+    canvas.drawCircle(
+      Offset(w, 0),
+      120,
+      Paint()
+        ..shader = ui.Gradient.radial(
+          Offset(w, 0),
+          120,
+          [AppColors.accent.withOpacity(0.22), AppColors.accent.withOpacity(0.0)],
+        ),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _ProjectorBeam oldDelegate) => false;
 }

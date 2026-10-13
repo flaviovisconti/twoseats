@@ -16,8 +16,34 @@ class SubscriptionPicker extends StatefulWidget {
   State<SubscriptionPicker> createState() => _SubscriptionPickerState();
 }
 
+// Le piattaforme più diffuse in Italia, in quest'ordine; le altre stanno in "Altre piattaforme"
+const List<String> _italianOrder = [
+  "netflix",
+  "amazon prime video",
+  "disney",
+  "now",
+  "sky",
+  "rai",
+  "infinity",
+  "apple tv",
+  "paramount",
+  "timvision",
+  "discovery",
+  "crunchyroll",
+];
+
+int _rank(StreamingProvider p) {
+  final name = p.name.toLowerCase();
+  for (var i = 0; i < _italianOrder.length; i++) {
+    final key = _italianOrder[i];
+    if (key == "now" ? name == "now" || name.startsWith("now ") : name.contains(key)) return i;
+  }
+  return -1;
+}
+
 class _SubscriptionPickerState extends State<SubscriptionPicker> {
   late Future<List<StreamingProvider>> _providers = UserService().getProviders();
+  bool _showAll = false;
 
   @override
   Widget build(BuildContext context) {
@@ -41,20 +67,47 @@ class _SubscriptionPickerState extends State<SubscriptionPicker> {
             child: Center(child: CircularProgressIndicator()),
           );
         }
-        return Wrap(
-          spacing: 10,
-          runSpacing: 14,
+        final main = providers.where((p) => _rank(p) >= 0).toList()
+          ..sort((a, b) => _rank(a).compareTo(_rank(b)));
+        final others = providers.where((p) => _rank(p) < 0).toList();
+        // Se tra le "altre" ce n'è già una scelta, le mostro tutte
+        final showOthers = _showAll || others.any((p) => widget.selected.contains(p.id));
+
+        Widget grid(List<StreamingProvider> list) => Wrap(
+              spacing: 10,
+              runSpacing: 14,
+              children: [
+                for (final p in list)
+                  _ProviderTile(
+                    provider: p,
+                    selected: widget.selected.contains(p.id),
+                    onTap: () {
+                      final next = Set<int>.from(widget.selected);
+                      next.contains(p.id) ? next.remove(p.id) : next.add(p.id);
+                      widget.onChanged(next);
+                    },
+                  ),
+              ],
+            );
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            for (final p in providers)
-              _ProviderTile(
-                provider: p,
-                selected: widget.selected.contains(p.id),
-                onTap: () {
-                  final next = Set<int>.from(widget.selected);
-                  next.contains(p.id) ? next.remove(p.id) : next.add(p.id);
-                  widget.onChanged(next);
-                },
-              ),
+            grid(main.isEmpty ? providers : main),
+            if (main.isNotEmpty && others.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              if (showOthers) ...[
+                const SizedBox(height: 8),
+                Text("Altre piattaforme", style: AppText.display(15).copyWith(color: AppColors.textMuted)),
+                const SizedBox(height: 12),
+                grid(others),
+              ] else
+                TextButton.icon(
+                  onPressed: () => setState(() => _showAll = true),
+                  icon: const Icon(Icons.expand_more_rounded),
+                  label: Text("Altre piattaforme (${others.length})"),
+                ),
+            ],
           ],
         );
       },
@@ -131,7 +184,7 @@ class _ProviderTile extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: selected ? AppColors.textPrimary : AppColors.textMuted,
-                  fontSize: 11,
+                  fontSize: 12,
                   fontWeight: FontWeight.w600,
                   height: 1.2,
                 ),

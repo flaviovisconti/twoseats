@@ -7,6 +7,7 @@ import '../services/user_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui/auth_layout.dart';
 import '../widgets/ui/common.dart';
+import '../widgets/ui/pressable.dart';
 import '../widgets/ui/subscription_picker.dart';
 import 'match_lobby_screen.dart';
 
@@ -23,6 +24,8 @@ class _MatchScreenState extends State<MatchScreen> {
 
   bool _isCreating = false;
   bool _isJoining = false;
+  // false = organizzo io, true = ho ricevuto un codice
+  bool _joinMode = false;
   String? _errorMessage;
 
   // Impostazioni della serata
@@ -103,84 +106,49 @@ class _MatchScreenState extends State<MatchScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final canJoin = _roomCodeController.text.length == 6;
-
     return Scaffold(
-      appBar: AppBar(title: const Text("Match")),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text("Serata cinema", style: AppText.display(36)),
               const SizedBox(height: 10),
               const Text(
-                "Da 2 a 8 persone: scorrete gli stessi dieci titoli e alla fine vedete quelli che piacciono a tutti, e quelli che piacciono alla maggioranza.",
-                style: TextStyle(
-                  color: AppColors.textMuted,
-                  fontSize: 16,
-                  height: 1.45,
-                ),
+                "Da 2 a 8 persone scorrono gli stessi titoli: vince quello che piace a tutti.",
+                style: TextStyle(color: AppColors.textMuted, fontSize: 16, height: 1.45),
               ),
-              const SizedBox(height: 32),
-              _buildSetup(),
               const SizedBox(height: 24),
-              if (_errorMessage != null) FormErrorText(_errorMessage!),
-              LoadingFilledButton(
-                label: "Crea una stanza",
-                icon: Icons.add_rounded,
-                isLoading: _isCreating,
-                onPressed: _createRoom,
-              ),
-              const SizedBox(height: 32),
-              const Row(
+              // Prima domanda: organizzi tu o ti hanno mandato un codice?
+              Row(
                 children: [
-                  Expanded(child: Divider()),
-                  Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 12),
-                    child: Text(
-                      "oppure entra con un codice",
-                      style: TextStyle(color: AppColors.textFaint, fontSize: 13),
+                  Expanded(
+                    child: _ModeTile(
+                      selected: !_joinMode,
+                      icon: Icons.weekend_rounded,
+                      title: "Crea una stanza",
+                      subtitle: "Organizzi tu",
+                      onTap: () => setState(() => _joinMode = false),
                     ),
                   ),
-                  Expanded(child: Divider()),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _ModeTile(
+                      selected: _joinMode,
+                      icon: Icons.dialpad_rounded,
+                      title: "Ho un codice",
+                      subtitle: "Entra da ospite",
+                      onTap: () => setState(() => _joinMode = true),
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 28),
-              TextField(
-                controller: _roomCodeController,
-                keyboardType: TextInputType.number,
-                textInputAction: TextInputAction.go,
-                maxLength: 6,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                onChanged: (_) => setState(() {}),
-                onSubmitted: (_) {
-                  if (canJoin) _joinRoom();
-                },
-                style: AppText.display(26).copyWith(
-                  fontFeatures: AppText.tabular,
-                  letterSpacing: 6,
-                ),
-                decoration: const InputDecoration(
-                  labelText: "Codice della stanza",
-                  hintText: "000000",
-                  counterText: "",
-                ),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                height: 52,
-                child: OutlinedButton(
-                  onPressed: _isJoining || !canJoin ? null : _joinRoom,
-                  child: _isJoining
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2.2),
-                        )
-                      : const Text("Entra nella stanza"),
-                ),
+              AnimatedSwitcher(
+                duration: AppMotion.of(context, AppMotion.fast),
+                switchInCurve: AppMotion.easeOut,
+                child: _joinMode ? _buildJoin() : _buildCreate(),
               ),
             ],
           ),
@@ -189,21 +157,55 @@ class _MatchScreenState extends State<MatchScreen> {
     );
   }
 
-  Widget _label(String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Text(text, style: AppText.display(17)),
-      );
-
-  // Scelte della serata: cosa guardare, da dove pescare i titoli, filtri
-  Widget _buildSetup() {
+  // Ospite: solo il codice ricevuto
+  Widget _buildJoin() {
+    final canJoin = _roomCodeController.text.length == 6;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      key: const ValueKey("join"),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _label("Cosa guardate"),
+        TextField(
+          controller: _roomCodeController,
+          keyboardType: TextInputType.number,
+          textInputAction: TextInputAction.go,
+          maxLength: 6,
+          autofocus: true,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          onChanged: (_) => setState(() {}),
+          onSubmitted: (_) {
+            if (canJoin) _joinRoom();
+          },
+          style: AppText.display(28).copyWith(fontFeatures: AppText.tabular, letterSpacing: 8),
+          decoration: const InputDecoration(
+            labelText: "Codice della stanza",
+            hintText: "000000",
+            helperText: "Le 6 cifre che ti hanno mandato",
+            counterText: "",
+          ),
+        ),
+        const SizedBox(height: 20),
+        if (_errorMessage != null) FormErrorText(_errorMessage!),
+        LoadingFilledButton(
+          label: "Entra nella stanza",
+          isLoading: _isJoining,
+          onPressed: canJoin ? _joinRoom : null,
+        ),
+      ],
+    );
+  }
+
+  // Chi organizza: cosa guardate e che serata è; il resto in "Altri filtri"
+  Widget _buildCreate() {
+    final popular = _source == "popular";
+    return Column(
+      key: const ValueKey("create"),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _label("Cosa guardate?"),
         SegmentedButton<String>(
           segments: const [
-            ButtonSegment(value: "movie", label: Text("Film"), icon: Icon(Icons.local_movies_outlined)),
-            ButtonSegment(value: "tv", label: Text("Serie TV"), icon: Icon(Icons.live_tv_rounded)),
+            ButtonSegment(value: "movie", label: Text("Film")),
+            ButtonSegment(value: "tv", label: Text("Serie TV")),
           ],
           selected: {_mediaType},
           showSelectedIcon: false,
@@ -214,92 +216,158 @@ class _MatchScreenState extends State<MatchScreen> {
             _providerId = null;
             _maxRuntime = null;
           }),
-          style: SegmentedButton.styleFrom(
-            selectedBackgroundColor: AppColors.accent,
-            selectedForegroundColor: AppColors.onAccent,
-            side: const BorderSide(color: AppColors.line),
-          ),
         ),
         const SizedBox(height: 24),
-        _label("Da dove pescare i titoli"),
-        _SourceOption(
-          selected: _source == "popular",
-          icon: Icons.local_fire_department_outlined,
-          title: "I più popolari",
-          subtitle: "Puoi filtrare per genere e piattaforma",
-          onTap: () => setState(() => _source = "popular"),
-        ),
-        const SizedBox(height: 10),
-        _SourceOption(
-          selected: _source == "watchlists",
-          icon: Icons.bookmarks_outlined,
-          title: "Le vostre liste Da vedere",
-          subtitle: "Prima i titoli che compaiono in più liste",
-          onTap: () => setState(() => _source = "watchlists"),
-        ),
-        const SizedBox(height: 24),
-        _label(_mediaType == "tv" ? "Quanto durano gli episodi?" : "Quanto tempo avete?"),
-        _chipRow([
-          for (final t in _mediaType == "tv" ? episodeTimes : movieTimes)
-            _choice(t.label, _maxRuntime == t.minutes, () => setState(() => _maxRuntime = t.minutes)),
-        ]),
-        if (_source == "popular") ...[
-          const SizedBox(height: 24),
+        if (popular) ...[
           _label("Che serata è?"),
-          _chipRow([
-            _choice("Qualsiasi", _mood == null && _genreId == null,
-                () => setState(() {
-                      _mood = null;
-                      _genreId = null;
-                    })),
-            for (final m in appMoods)
-              _choice(m.label, _mood == m.key && _genreId == null,
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _choice("Qualsiasi", _mood == null && _genreId == null,
                   () => setState(() {
-                        _mood = m.key;
+                        _mood = null;
                         _genreId = null;
                       })),
-          ]),
-          const SizedBox(height: 16),
-          _buildOurServices(),
-          const SizedBox(height: 20),
-          FutureBuilder<MatchOptions>(
-            future: _optionsFor(_mediaType),
-            builder: (context, snapshot) {
-              final options = snapshot.data;
-              if (options == null) {
-                return snapshot.hasError
-                    ? const Text(
-                        "Generi e piattaforme non disponibili: la stanza userà i più popolari.",
-                        style: TextStyle(color: AppColors.textFaint),
-                      )
-                    : const LinearProgressIndicator(minHeight: 2);
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _label("Oppure un genere preciso"),
-                  _chipRow([
-                    _choice("Qualsiasi", _genreId == null, () => setState(() => _genreId = null)),
-                    for (final g in options.genres)
-                      _choice(g.name, _genreId == g.id, () => setState(() => _genreId = g.id)),
-                  ]),
-                  if (!_ourServices) ...[
-                    const SizedBox(height: 20),
-                    _label("Piattaforma"),
-                    _chipRow([
-                      _choice("Tutte", _providerId == null, () => setState(() => _providerId = null)),
-                      for (final p in options.providers)
-                        _providerChip(p),
-                    ]),
-                  ],
-                ],
-              );
-            },
+              for (final m in appMoods)
+                _choice(m.label, _mood == m.key && _genreId == null,
+                    () => setState(() {
+                          _mood = m.key;
+                          _genreId = null;
+                        }),
+                    icon: m.icon),
+            ],
           ),
-        ],
+          const SizedBox(height: 20),
+          _buildOurServices(),
+        ] else
+          const Text(
+            "Pescheremo dai titoli che avete salvato in \"Da vedere\": prima quelli che compaiono in più liste.",
+            style: TextStyle(color: AppColors.textMuted, height: 1.45),
+          ),
+        const SizedBox(height: 8),
+        _buildMoreFilters(),
+        const SizedBox(height: 24),
+        if (_errorMessage != null) FormErrorText(_errorMessage!),
+        LoadingFilledButton(
+          label: "Crea la stanza",
+          isLoading: _isCreating,
+          onPressed: _createRoom,
+        ),
       ],
     );
   }
+
+  int get _extraFilters =>
+      (_source != "popular" ? 1 : 0) +
+      (_maxRuntime != null ? 1 : 0) +
+      (_genreId != null ? 1 : 0) +
+      (_providerId != null ? 1 : 0);
+
+  // Fonte dei titoli, durata, genere preciso e piattaforma: servono di rado, restano chiusi
+  Widget _buildMoreFilters() {
+    final popular = _source == "popular";
+    final active = _extraFilters;
+    return Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        childrenPadding: const EdgeInsets.only(bottom: 8),
+        expandedCrossAxisAlignment: CrossAxisAlignment.start,
+        iconColor: AppColors.accent,
+        collapsedIconColor: AppColors.textMuted,
+        title: Text(
+          active == 0 ? "Altri filtri" : "Altri filtri · $active attivi",
+          style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w700),
+        ),
+        subtitle: const Text(
+          "Da dove pescare, durata, genere, piattaforma",
+          style: TextStyle(color: AppColors.textFaint, fontSize: 13),
+        ),
+        children: [
+          _label("Da dove pescare i titoli"),
+          _SourceOption(
+            selected: popular,
+            icon: Icons.local_fire_department_outlined,
+            title: "I più popolari",
+            subtitle: "Scelti in base alla serata che volete",
+            onTap: () => setState(() => _source = "popular"),
+          ),
+          const SizedBox(height: 10),
+          _SourceOption(
+            selected: !popular,
+            icon: Icons.bookmarks_outlined,
+            title: "Le vostre liste Da vedere",
+            subtitle: "Prima i titoli che compaiono in più liste",
+            onTap: () => setState(() => _source = "watchlists"),
+          ),
+          const SizedBox(height: 20),
+          _label(_mediaType == "tv" ? "Quanto durano gli episodi?" : "Quanto tempo avete?"),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final t in _mediaType == "tv" ? episodeTimes : movieTimes)
+                _choice(t.label, _maxRuntime == t.minutes, () => setState(() => _maxRuntime = t.minutes)),
+            ],
+          ),
+          if (popular)
+            FutureBuilder<MatchOptions>(
+              future: _optionsFor(_mediaType),
+              builder: (context, snapshot) {
+                final options = snapshot.data;
+                if (options == null) {
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 20),
+                    child: snapshot.hasError
+                        ? const Text(
+                            "Generi e piattaforme non disponibili: la stanza userà i più popolari.",
+                            style: TextStyle(color: AppColors.textFaint),
+                          )
+                        : const LinearProgressIndicator(minHeight: 2),
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 20),
+                    _label("Un genere preciso"),
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        "Prende il posto della serata scelta sopra.",
+                        style: TextStyle(color: AppColors.textFaint, fontSize: 13),
+                      ),
+                    ),
+                    _chipRow([
+                      _choice("Nessuno", _genreId == null, () => setState(() => _genreId = null)),
+                      for (final g in options.genres)
+                        _choice(g.name, _genreId == g.id, () => setState(() {
+                              _genreId = g.id;
+                              _mood = null;
+                            })),
+                    ]),
+                    if (!_ourServices) ...[
+                      const SizedBox(height: 20),
+                      _label("Piattaforma"),
+                      _chipRow([
+                        _choice("Tutte", _providerId == null, () => setState(() => _providerId = null)),
+                        for (final p in options.providers) _providerChip(p),
+                      ]),
+                    ],
+                  ],
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _label(String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Text(text, style: AppText.display(17)),
+      );
 
   // Solo titoli sugli abbonamenti di chi è nella stanza
   Widget _buildOurServices() {
@@ -349,9 +417,12 @@ class _MatchScreenState extends State<MatchScreen> {
     );
   }
 
-  Widget _choice(String label, bool selected, VoidCallback onTap) {
+  Widget _choice(String label, bool selected, VoidCallback onTap, {IconData? icon}) {
     return ChoiceChip(
-      label: Text(label),
+      avatar: icon == null
+          ? null
+          : Icon(icon, size: 18, color: selected ? AppColors.onAccent : AppColors.textMuted),
+      label: Text(label, maxLines: 1),
       selected: selected,
       showCheckmark: false,
       onSelected: (_) => onTap(),
@@ -381,6 +452,69 @@ class _MatchScreenState extends State<MatchScreen> {
         fontWeight: FontWeight.w700,
       ),
       side: BorderSide(color: selected ? AppColors.accent : AppColors.line),
+    );
+  }
+}
+
+// Una delle due strade del Match: organizzare o entrare con un codice
+class _ModeTile extends StatelessWidget {
+  final bool selected;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _ModeTile({
+    required this.selected,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      selected: selected,
+      child: Pressable(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: AppMotion.of(context, AppMotion.fast),
+          curve: AppMotion.easeOut,
+          padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.accent : AppColors.surface,
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            border: Border.all(color: selected ? AppColors.accent : AppColors.line),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, color: selected ? AppColors.onAccent : AppColors.accent, size: 28),
+              const SizedBox(height: 14),
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.display(17).copyWith(
+                  color: selected ? AppColors.onAccent : AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: selected ? AppColors.onAccent.withOpacity(0.8) : AppColors.textMuted,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

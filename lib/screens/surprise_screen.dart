@@ -114,7 +114,7 @@ class _SurpriseScreenState extends State<SurpriseScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text("Sorprendimi")),
+      appBar: AppBar(),
       body: ListView(
         controller: _scroll,
         padding: const EdgeInsets.only(bottom: 32),
@@ -165,24 +165,21 @@ class _SurpriseScreenState extends State<SurpriseScreen> {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: "movie", label: Text("Film")),
-                ButtonSegment(value: "tv", label: Text("Serie TV")),
-                ButtonSegment(value: "all", label: Text("Entrambi")),
-              ],
-              selected: {_type},
-              showSelectedIcon: false,
-              onSelectionChanged: (value) => _change(() {
-                _type = value.first;
-                _maxRuntime = null;
-              }),
-              style: SegmentedButton.styleFrom(
-                selectedBackgroundColor: AppColors.accent,
-                selectedForegroundColor: AppColors.onAccent,
-                side: const BorderSide(color: AppColors.line),
-              ),
-            ),
+            child: SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: "movie", label: Text("Film")),
+                    ButtonSegment(value: "tv", label: Text("Serie TV")),
+                    ButtonSegment(value: "all", label: Text("Entrambi")),
+                  ],
+                  selected: {_type},
+                  showSelectedIcon: false,
+                  onSelectionChanged: (value) => _change(() {
+                    _type = value.first;
+                    _maxRuntime = null;
+                  }),
+                )),
           ),
           _label("Che serata è?"),
           _chipRow([
@@ -190,24 +187,53 @@ class _SurpriseScreenState extends State<SurpriseScreen> {
             for (final m in appMoods)
               _chip(m.label, _mood == m.key, () => _change(() => _mood = m.key), icon: m.icon),
           ]),
+          const SizedBox(height: 12),
+          _buildServices(),
+          _buildMoreFilters(),
+        ],
+      ),
+    );
+  }
+
+  int get _extraFilters =>
+      (_type != "all" && _maxRuntime != null ? 1 : 0) + (_minRating != null ? 1 : 0) + (_era != null ? 1 : 0);
+
+  // Tempo, gradimento ed epoca: servono di rado, restano chiusi
+  Widget _buildMoreFilters() {
+    final active = _extraFilters;
+    return Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: ExpansionTile(
+        tilePadding: const EdgeInsets.symmetric(horizontal: 20),
+        childrenPadding: const EdgeInsets.only(bottom: 8),
+        expandedCrossAxisAlignment: CrossAxisAlignment.start,
+        iconColor: AppColors.accent,
+        collapsedIconColor: AppColors.textMuted,
+        title: Text(
+          active == 0 ? "Altri filtri" : "Altri filtri · $active attivi",
+          style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w700),
+        ),
+        subtitle: const Text(
+          "Durata, quanto è piaciuto, di che anni",
+          style: TextStyle(color: AppColors.textFaint, fontSize: 13),
+        ),
+        children: [
           if (_type != "all") ...[
-            _label("Quanto tempo hai?"),
+            _label(_type == "tv" ? "Quanto durano gli episodi?" : "Quanto tempo hai?"),
             _chipRow([
               for (final t in _type == "tv" ? episodeTimes : movieTimes)
                 _chip(t.label, _maxRuntime == t.minutes, () => _change(() => _maxRuntime = t.minutes)),
             ]),
           ],
-          _label("Voto minimo"),
+          _label("Quanto è piaciuto agli altri?"),
           _chipRow([
             for (final r in ratingOptions)
               _chip(r.label, _minRating == r.min, () => _change(() => _minRating = r.min)),
           ]),
-          _label("Periodo"),
+          _label("Di che anni?"),
           _chipRow([
             for (final e in eraOptions) _chip(e.label, _era == e.key, () => _change(() => _era = e.key)),
           ]),
-          const SizedBox(height: 12),
-          _buildServices(),
         ],
       ),
     );
@@ -221,7 +247,7 @@ class _SurpriseScreenState extends State<SurpriseScreen> {
         Text("Non sai cosa scegliere?", style: AppText.display(30)),
         const SizedBox(height: 8),
         const Text(
-          "Dicci cosa cerchi qui sotto: peschiamo un titolo a caso tra quelli adatti, saltando quelli che hai già visto.",
+          "Scegli la serata qui sotto, o premi direttamente: peschiamo un titolo adatto che non hai ancora visto.",
           style: TextStyle(color: AppColors.textMuted, fontSize: 16, height: 1.45),
         ),
       ],
@@ -282,7 +308,7 @@ class _SurpriseScreenState extends State<SurpriseScreen> {
       avatar: icon == null
           ? null
           : Icon(icon, size: 18, color: selected ? AppColors.onAccent : AppColors.textMuted),
-      label: Text(label),
+      label: Text(label, maxLines: 1),
       selected: selected,
       showCheckmark: false,
       onSelected: (_) => onTap(),
@@ -317,7 +343,8 @@ class _ResultCard extends StatelessWidget {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              Color.alphaBlend((tint ?? AppColors.surface).withOpacity(tint == null ? 1 : 0.3), AppColors.surface),
+              Color.alphaBlend(
+                  (tint ?? AppColors.surface).withOpacity(tint == null ? 1 : 0.3), AppColors.surface),
               AppColors.surface,
             ],
           ),
@@ -339,7 +366,8 @@ class _ResultCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                  child: PosterImage(posterPath: movie.posterPath, title: movie.title, width: 120, height: 180),
+                  child:
+                      PosterImage(posterPath: movie.posterPath, title: movie.title, width: 120, height: 180),
                 ),
                 const SizedBox(width: 16),
                 Expanded(
@@ -351,7 +379,8 @@ class _ResultCard extends StatelessWidget {
                         style: const TextStyle(color: AppColors.textMuted, fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 6),
-                      Text(movie.title, maxLines: 3, overflow: TextOverflow.ellipsis, style: AppText.display(24)),
+                      Text(movie.title,
+                          maxLines: 3, overflow: TextOverflow.ellipsis, style: AppText.display(24)),
                       const SizedBox(height: 10),
                       Wrap(
                         spacing: 6,
@@ -373,7 +402,9 @@ class _ResultCard extends StatelessWidget {
                         Row(
                           children: [
                             Icon(
-                              pick.onMyServices ? Icons.check_circle_rounded : Icons.play_circle_outline_rounded,
+                              pick.onMyServices
+                                  ? Icons.check_circle_rounded
+                                  : Icons.play_circle_outline_rounded,
                               size: 16,
                               color: pick.onMyServices ? AppColors.accent : AppColors.textMuted,
                             ),
@@ -412,17 +443,19 @@ class _ResultCard extends StatelessWidget {
                   child: OutlinedButton.icon(
                     onPressed: onSave,
                     icon: Icon(saved ? Icons.bookmark_rounded : Icons.bookmark_add_outlined, size: 18),
-                    label: Text(saved ? "In lista" : "Da vedere"),
+                    label: Text(saved ? "In lista" : "Da vedere", maxLines: 1),
                   ),
                 ),
                 const SizedBox(width: 10),
+                // Pulsanti secondari: il principale resta "Un altro", sotto la card
                 Expanded(
-                  child: FilledButton.tonal(
+                  child: OutlinedButton.icon(
                     onPressed: () => Navigator.push(
                       context,
                       MaterialPageRoute(builder: (_) => MovieDetailsScreen(movie: movie)),
                     ),
-                    child: const Text("Apri la scheda"),
+                    icon: const Icon(Icons.info_outline_rounded, size: 18),
+                    label: const Text("Dettagli", maxLines: 1),
                   ),
                 ),
               ],

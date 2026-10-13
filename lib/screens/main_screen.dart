@@ -13,12 +13,26 @@ import 'profile_screen.dart';
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
 
+  // Schede: 0 Home, 1 Cerca, 2 Match, 3 Profilo
+  static const int searchTab = 1;
+  static const int matchTab = 2;
+
+  // Per cambiare scheda da una pagina aperta sopra (es. "Scegliete in due" da Stasera)
+  static final ValueNotifier<int?> tabRequest = ValueNotifier(null);
+
+  static void openTab(BuildContext context, int tab) {
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    tabRequest.value = tab;
+  }
+
   @override
   State<MainScreen> createState() => _MainScreenState();
 }
 
 class _MainScreenState extends State<MainScreen> {
   int _currentIndex = 0;
+  // Le schede restano le stesse (con il loro stato) anche passando da telefono a computer
+  final GlobalKey _stackKey = GlobalKey();
 
   @override
   void initState() {
@@ -27,6 +41,7 @@ class _MainScreenState extends State<MainScreen> {
     final userId = context.read<AuthProvider>().user?["id"]?.toString();
     if (userId != null) NotificationService.start(userId);
     UserService.loadSubscriptions();
+    MainScreen.tabRequest.addListener(_onTabRequest);
 
     // Aperta da un link d'invito al Match: si entra subito nella stanza
     final invite = InviteService.take();
@@ -39,6 +54,26 @@ class _MainScreenState extends State<MainScreen> {
     }
   }
 
+  void _onTabRequest() {
+    final tab = MainScreen.tabRequest.value;
+    if (tab == null || !mounted) return;
+    setState(() => _currentIndex = tab);
+    MainScreen.tabRequest.value = null;
+  }
+
+  @override
+  void dispose() {
+    MainScreen.tabRequest.removeListener(_onTabRequest);
+    super.dispose();
+  }
+
+  static const _destinations = [
+    (icon: Icons.home_outlined, selected: Icons.home_rounded, label: "Home"),
+    (icon: Icons.search_rounded, selected: Icons.manage_search_rounded, label: "Cerca"),
+    (icon: Icons.weekend_outlined, selected: Icons.weekend_rounded, label: "Match"),
+    (icon: Icons.person_outline_rounded, selected: Icons.person_rounded, label: "Profilo"),
+  ];
+
   final List<Widget> _screens = const [
     HomeScreen(),
     SearchScreen(),
@@ -48,37 +83,50 @@ class _MainScreenState extends State<MainScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final body = IndexedStack(key: _stackKey, index: _currentIndex, children: _screens);
+    final wide = MediaQuery.sizeOf(context).width >= 840;
+
+    // Computer e tablet orizzontali: barra laterale e colonna centrale leggibile, non il telefono stirato
+    if (wide) {
+      return Scaffold(
+        body: Row(
+          children: [
+            NavigationRail(
+              selectedIndex: _currentIndex,
+              onDestinationSelected: (index) => setState(() => _currentIndex = index),
+              labelType: NavigationRailLabelType.all,
+              groupAlignment: -0.85,
+              destinations: [
+                for (final d in _destinations)
+                  NavigationRailDestination(
+                    icon: Icon(d.icon),
+                    selectedIcon: Icon(d.selected),
+                    label: Text(d.label),
+                  ),
+              ],
+            ),
+            const VerticalDivider(width: 1),
+            Expanded(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: body,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Scaffold(
-      body: IndexedStack(
-        index: _currentIndex,
-        children: _screens,
-      ),
+      body: body,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _currentIndex,
-        onDestinationSelected: (index) {
-          setState(() => _currentIndex = index);
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home_rounded),
-            label: "Home",
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.search_rounded),
-            selectedIcon: Icon(Icons.manage_search_rounded),
-            label: "Cerca",
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.local_movies_outlined),
-            selectedIcon: Icon(Icons.local_movies_rounded),
-            label: "Match",
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline_rounded),
-            selectedIcon: Icon(Icons.person_rounded),
-            label: "Profilo",
-          ),
+        onDestinationSelected: (index) => setState(() => _currentIndex = index),
+        destinations: [
+          for (final d in _destinations)
+            NavigationDestination(icon: Icon(d.icon), selectedIcon: Icon(d.selected), label: d.label),
         ],
       ),
     );

@@ -32,6 +32,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final Map<String, bool?> _ratings = {}; // "movie:123" -> true = mi piace, false = no
   bool _saving = false;
 
+  // Titoli popolari da votare subito al passo 3, senza dover ricordare nomi da cercare
+  late final Future<List<Movie>> _popular = _loadPopular();
+
+  Future<List<Movie>> _loadPopular() async {
+    try {
+      final sections = await _movieService.getHome("movie");
+      final seen = <String>{};
+      return [
+        for (final section in sections)
+          for (final m in section.items)
+            if (m.posterPath.isNotEmpty && seen.add("${m.mediaType}:${m.id}")) m,
+      ].take(12).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
   // Ricerca vera su TMDB, con una piccola attesa mentre si scrive
   void _search(String query) {
     _debounce?.cancel();
@@ -55,10 +72,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   void _nextStep() {
     _pageController.nextPage(
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
+      duration: AppMotion.of(context, AppMotion.tint),
+      curve: AppMotion.easeOut,
     );
     setState(() => _currentStep++);
+  }
+
+  void _previousStep() {
+    _pageController.previousPage(
+      duration: AppMotion.of(context, AppMotion.tint),
+      curve: AppMotion.easeOut,
+    );
+    setState(() => _currentStep--);
   }
 
   // Salva generi e titoli scelti: servono ai consigli finché ci sono pochi voti.
@@ -98,9 +123,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+              padding: const EdgeInsets.fromLTRB(8, 8, 24, 0),
               child: Row(
                 children: [
+                  // Indietro tra i passaggi (al primo non c'è dove tornare)
+                  SizedBox(
+                    width: 48,
+                    child: _currentStep == 0
+                        ? null
+                        : IconButton(
+                            tooltip: "Indietro",
+                            icon: const Icon(Icons.arrow_back_rounded),
+                            onPressed: _previousStep,
+                          ),
+                  ),
+                  const SizedBox(width: 8),
                   _buildStepBar(0),
                   const SizedBox(width: 6),
                   _buildStepBar(1),
@@ -132,6 +169,41 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  // Senza ricerca: i film del momento, da votare con un tocco
+  Widget _buildPopular() {
+    return FutureBuilder<List<Movie>>(
+      future: _popular,
+      builder: (context, snapshot) {
+        final movies = snapshot.data;
+        if (movies == null) return const Center(child: CircularProgressIndicator());
+        if (movies.isEmpty) {
+          return const Center(
+            child: Text("Cerca un film che hai visto, o salta questo passaggio.",
+                style: TextStyle(color: AppColors.textFaint)),
+          );
+        }
+        return GridView.builder(
+          padding: const EdgeInsets.only(top: 4, bottom: 8),
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 120,
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 12,
+            childAspectRatio: 0.52,
+          ),
+          itemCount: movies.length,
+          itemBuilder: (context, index) => _PopularTile(
+            movie: movies[index],
+            rating: _ratings["${movies[index].mediaType}:${movies[index].id}"],
+            onRate: (value) => setState(() {
+              final key = "${movies[index].mediaType}:${movies[index].id}";
+              _ratings[key] = _ratings[key] == value ? null : value;
+            }),
+          ),
+        );
+      },
     );
   }
 
@@ -237,11 +309,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           SizedBox(
             width: double.infinity,
             child: FilledButton(
-              onPressed: _nextStep,
-              child: Text(_subscriptions.isEmpty ? "Salta" : "Continua"),
+              onPressed: _subscriptions.isEmpty ? null : _nextStep,
+              child: const Text("Continua"),
             ),
           ),
-          const SizedBox(height: 24),
+          Center(
+            child: TextButton(
+              onPressed: _nextStep,
+              child: const Text("Non sono abbonato, salta"),
+            ),
+          ),
+          const SizedBox(height: 12),
         ],
       ),
     );
@@ -254,11 +332,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SizedBox(height: 28),
-          Text("Hai già visto questi film?", style: AppText.display(32)),
+          Text("Cosa ti è piaciuto?", style: AppText.display(32)),
           const SizedBox(height: 8),
           const Text(
-            "Cerca qualche titolo e dicci se ti è piaciuto.",
-            style: TextStyle(color: AppColors.textMuted, fontSize: 16),
+            "Segna i film che hai visto, o cercane altri: ci aiuta a consigliarti meglio.",
+            style: TextStyle(color: AppColors.textMuted, fontSize: 16, height: 1.4),
           ),
           const SizedBox(height: 24),
           TextField(
@@ -275,14 +353,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             child: _isSearching
                 ? const Center(child: CircularProgressIndicator())
                 : _searchResults.isEmpty
-                    ? Center(
-                        child: Text(
-                          _searchController.text.trim().isEmpty
-                              ? "Puoi anche saltare questo passaggio."
-                              : "Nessun film trovato.",
-                          style: const TextStyle(color: AppColors.textFaint),
-                        ),
-                      )
+                    ? (_searchController.text.trim().isEmpty
+                        ? _buildPopular()
+                        : const Center(
+                            child: Text("Nessun film trovato.", style: TextStyle(color: AppColors.textFaint)),
+                          ))
                     : ListView.builder(
                         itemCount: _searchResults.length,
                         itemBuilder: (context, index) {
@@ -353,6 +428,65 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
           ),
           const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+}
+
+// Locandina da votare: 👍 / 👎 sotto, il voto scelto resta evidenziato
+class _PopularTile extends StatelessWidget {
+  final Movie movie;
+  final bool? rating;
+  final ValueChanged<bool> onRate;
+
+  const _PopularTile({required this.movie, required this.rating, required this.onRate});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        children: [
+          Stack(
+            children: [
+              PosterImage(
+                posterPath: movie.posterPath,
+                title: movie.title,
+                width: constraints.maxWidth,
+                height: constraints.maxWidth * 1.5,
+                size: "w185",
+              ),
+              if (rating != null)
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(AppRadius.poster),
+                      border: Border.all(color: rating! ? AppColors.accent : AppColors.textMuted, width: 3),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              IconButton(
+                tooltip: "Mi è piaciuto: ${movie.title}",
+                isSelected: rating == true,
+                icon: const Icon(Icons.thumb_up_outlined, size: 20),
+                selectedIcon: const Icon(Icons.thumb_up_rounded, size: 20, color: AppColors.accent),
+                onPressed: () => onRate(true),
+              ),
+              IconButton(
+                tooltip: "Non mi è piaciuto: ${movie.title}",
+                isSelected: rating == false,
+                icon: const Icon(Icons.thumb_down_outlined, size: 20),
+                selectedIcon: const Icon(Icons.thumb_down_rounded, size: 20, color: AppColors.textPrimary),
+                onPressed: () => onRate(false),
+              ),
+            ],
+          ),
         ],
       ),
     );

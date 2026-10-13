@@ -310,7 +310,7 @@ class _FeedPostCardState extends State<FeedPostCard> {
                         "Lo segui",
                         style: TextStyle(
                           color: AppColors.accent,
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: FontWeight.w700,
                         ),
                       ),

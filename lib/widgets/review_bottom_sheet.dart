@@ -185,11 +185,25 @@ class _ReviewBottomSheetState extends State<ReviewBottomSheet> {
                 ),
                 contentPadding: EdgeInsets.zero,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
+              // Chi vede la voce del diario: detto prima di salvare, non scoperto dopo
+              const Row(
+                children: [
+                  Icon(Icons.group_outlined, size: 18, color: AppColors.textMuted),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      "Voto e recensione sono visibili ai tuoi follower e nella scheda del titolo.",
+                      style: TextStyle(color: AppColors.textMuted, fontSize: 13, height: 1.35),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
               SizedBox(
                 width: double.infinity,
                 child: LoadingFilledButton(
-                  label: _editing ? "Salva" : "Pubblica",
+                  label: _editing ? "Salva le modifiche" : "Salva nel diario",
                   isLoading: _isPublishing,
                   onPressed: _rating == 0 ? null : _publish,
                 ),

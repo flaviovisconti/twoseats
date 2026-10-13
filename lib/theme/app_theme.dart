@@ -9,11 +9,14 @@ class AppColors {
   static const Color surfaceHigh = Color(0xFF25211D);
   static const Color surfaceHighest = Color(0xFF2F2A25);
   static const Color line = Color(0xFF3A342E);
+  // Contorni che devono leggersi (stelle vuote, controlli): almeno 3:1 sullo sfondo
+  static const Color lineStrong = Color(0xFF746A60);
 
   static const Color textPrimary = Color(0xFFF2EDE6);
   static const Color textBody = Color(0xFFE0D9CF);
   static const Color textMuted = Color(0xFFB0A79C);
-  static const Color textFaint = Color(0xFF8C8379);
+  // Il grigio più tenue: resta sopra 4.5:1 anche sulle superfici più chiare
+  static const Color textFaint = Color(0xFF9C9388);
 
   static const Color accent = Color(0xFFF2A93B);
   static const Color onAccent = Color(0xFF1F1608);
@@ -142,6 +145,29 @@ class AppTheme {
           );
         }),
       ),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: AppColors.surface,
+        indicatorColor: AppColors.accent.withOpacity(0.16),
+        selectedIconTheme: const IconThemeData(color: AppColors.accent, size: 24),
+        unselectedIconTheme: const IconThemeData(color: AppColors.textMuted, size: 24),
+        selectedLabelTextStyle: textTheme.labelMedium?.copyWith(
+          color: AppColors.textPrimary,
+          fontWeight: FontWeight.w700,
+        ),
+        unselectedLabelTextStyle: textTheme.labelMedium?.copyWith(color: AppColors.textMuted),
+      ),
+      // Un solo aspetto per le scelte a segmenti (Film / Serie TV) in tutta l'app
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: SegmentedButton.styleFrom(
+          selectedBackgroundColor: AppColors.accent,
+          selectedForegroundColor: AppColors.onAccent,
+          foregroundColor: AppColors.textBody,
+          side: const BorderSide(color: AppColors.line),
+          textStyle: textTheme.labelLarge,
+          minimumSize: const Size(0, 44),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+        ),
+      ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: AppColors.accent,
@@ -189,8 +215,8 @@ class AppTheme {
         }),
         hintStyle: const TextStyle(color: AppColors.textFaint),
         prefixIconColor: AppColors.textMuted,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        // Più aria sopra il testo: l'etichetta fissa in alto non schiaccia il campo
+        contentPadding: const EdgeInsets.fromLTRB(16, 22, 16, 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.field),
           borderSide: BorderSide.none,

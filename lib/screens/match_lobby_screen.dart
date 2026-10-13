@@ -46,6 +46,7 @@ class _MatchLobbyScreenState extends State<MatchLobbyScreen> {
   late RoomInfo? _room = widget.initialRoom;
   Timer? _polling;
   bool _starting = false;
+  bool _leftNotice = false;
   bool _left = false;
 
   String? get _myId => context.read<AuthProvider>().user?["id"]?.toString();
@@ -117,7 +118,16 @@ class _MatchLobbyScreenState extends State<MatchLobbyScreen> {
     final members = room?.members ?? [];
     final host = members.where((m) => m.host).map((m) => m.username).firstOrNull;
 
-    return Scaffold(
+    return PopScope(
+      // Uscendo la stanza resta aperta: lo dico, con il codice per rientrare
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop || _leftNotice || _left) return;
+        _leftNotice = true;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text("La stanza resta aperta: rientri con il codice ${spacedCode(widget.roomCode)}."),
+        ));
+      },
+      child: Scaffold(
       appBar: AppBar(title: const Text("Sala d'attesa")),
       body: SafeArea(
         child: ListView(
@@ -185,6 +195,7 @@ class _MatchLobbyScreenState extends State<MatchLobbyScreen> {
           ],
         ),
       ),
+    ),
     );
   }
 
@@ -221,24 +232,17 @@ class _MatchLobbyScreenState extends State<MatchLobbyScreen> {
             ],
           ),
           const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: _shareOnWhatsApp,
-                  icon: const Icon(Icons.send_rounded, size: 18),
-                  label: const Text("WhatsApp"),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _copy(_link, "Link copiato: chi lo apre entra nella stanza."),
-                  icon: const Icon(Icons.link_rounded, size: 18),
-                  label: const Text("Copia link"),
-                ),
-              ),
-            ],
+          // Uno sotto l'altro: affiancati, sui telefoni stretti le etichette andavano a capo
+          FilledButton.icon(
+            onPressed: _shareOnWhatsApp,
+            icon: const Icon(Icons.send_rounded, size: 18),
+            label: const Text("Invita su WhatsApp", maxLines: 1),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () => _copy(_link, "Link copiato: chi lo apre entra nella stanza."),
+            icon: const Icon(Icons.link_rounded, size: 18),
+            label: const Text("Copia il link", maxLines: 1),
           ),
         ],
       ),

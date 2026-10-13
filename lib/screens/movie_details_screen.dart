@@ -198,25 +198,20 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
                       _buildWatchlistButton(),
                     ],
                     const SizedBox(height: 28),
+                    // Prima la risposta a "posso guardarlo stasera?", poi la trama
+                    _buildProviders(),
+                    const SizedBox(height: 28),
                     Text("Trama", style: AppText.display(18)),
                     const SizedBox(height: 10),
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 620),
-                      child: Text(
-                        movie.overview.isNotEmpty
-                            ? movie.overview
-                            : "Trama non disponibile.",
-                        style: const TextStyle(
-                          color: AppColors.textBody,
-                          fontSize: 16,
-                          height: 1.6,
-                        ),
+                      child: _ExpandableText(
+                        movie.overview.isNotEmpty ? movie.overview : "Trama non disponibile.",
                       ),
                     ),
                     const SizedBox(height: 32),
                     if (movie.isTv) SeriesProgressCard(tmdbId: movie.id),
-                    _buildProviders(),
-                    const SizedBox(height: 36),
+                    const SizedBox(height: 4),
                     _buildReviews(),
                   ],
                 ),
@@ -418,6 +413,16 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
     );
   }
 
+  // "Amazon Prime Video with Ads" accanto a "Amazon Prime Video" è lo stesso servizio: ne tengo uno
+  static List<StreamingProvider> _withoutVariants(List<StreamingProvider> list) {
+    String base(String name) => name.toLowerCase().replaceAll(RegExp(r"\s+(with ads|con pubblicità)$"), "").trim();
+    final names = list.map((p) => p.name.toLowerCase().trim()).toSet();
+    return list.where((p) {
+      final b = base(p.name);
+      return b == p.name.toLowerCase().trim() || !names.contains(b);
+    }).toList();
+  }
+
   Widget _providerRow(String label, List<StreamingProvider> list) {
     if (list.isEmpty) return const SizedBox.shrink();
     return Padding(
@@ -435,7 +440,7 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
               ),
             ),
           ),
-          Expanded(child: ProviderLogos(providers: list, size: 32, max: 8)),
+          Expanded(child: ProviderLogos(providers: _withoutVariants(list), size: 32, max: 8)),
         ],
       ),
     );
@@ -530,6 +535,59 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
                   showMovie: false,
                   onChanged: () => setState(() => _reviewsFuture = _loadReviews()),
                 ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+// Trama lunga: le prime righe e "Leggi tutto", per non spingere giù il resto della scheda
+class _ExpandableText extends StatefulWidget {
+  final String text;
+
+  const _ExpandableText(this.text);
+
+  @override
+  State<_ExpandableText> createState() => _ExpandableTextState();
+}
+
+class _ExpandableTextState extends State<_ExpandableText> {
+  static const int _lines = 5;
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    const style = TextStyle(color: AppColors.textBody, fontSize: 16, height: 1.6);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(text: widget.text, style: style),
+          maxLines: _lines,
+          textDirection: TextDirection.ltr,
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout(maxWidth: constraints.maxWidth);
+        final long = painter.didExceedMaxLines;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AnimatedSize(
+              duration: AppMotion.of(context, AppMotion.fast),
+              curve: AppMotion.easeOut,
+              alignment: Alignment.topCenter,
+              child: Text(
+                widget.text,
+                style: style,
+                maxLines: _expanded ? null : _lines,
+                overflow: _expanded ? TextOverflow.visible : TextOverflow.ellipsis,
+              ),
+            ),
+            if (long)
+              TextButton(
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                onPressed: () => setState(() => _expanded = !_expanded),
+                child: Text(_expanded ? "Mostra meno" : "Leggi tutto"),
+              ),
           ],
         );
       },

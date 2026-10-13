@@ -9,6 +9,7 @@ import '../widgets/ui/poster_tile.dart';
 import '../widgets/ui/skeleton.dart';
 import '../widgets/ui/pressable.dart';
 import '../widgets/ui/subscription_picker.dart';
+import 'main_screen.dart';
 import 'surprise_screen.dart';
 
 // "Cosa guardo stasera?": umore, tempo a disposizione e abbonamenti, poi una griglia di titoli
@@ -104,7 +105,7 @@ class _TonightScreenState extends State<TonightScreen> {
     final times = _type == "tv" ? episodeTimes : movieTimes;
 
     return Scaffold(
-      appBar: AppBar(title: const Text("Stasera")),
+      appBar: AppBar(),
       body: CustomScrollView(
         slivers: [
           SliverToBoxAdapter(
@@ -115,25 +116,33 @@ class _TonightScreenState extends State<TonightScreen> {
                 children: [
                   Text("Cosa guardo stasera?", style: AppText.display(30)),
                   const SizedBox(height: 16),
-                  _buildSurpriseEntry(),
+                  // Due scorciatoie: decide l'app, oppure si sceglie insieme con il Match
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: _buildSurpriseEntry()),
+                        const SizedBox(width: 12),
+                        Expanded(child: _buildMatchEntry()),
+                      ],
+                    ),
+                  ),
                   const SizedBox(height: 20),
-                  SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(value: "movie", label: Text("Film")),
-                      ButtonSegment(value: "tv", label: Text("Serie TV")),
-                      ButtonSegment(value: "all", label: Text("Entrambi")),
-                    ],
-                    selected: {_type},
-                    showSelectedIcon: false,
-                    onSelectionChanged: (value) => _update(() {
-                      _type = value.first;
-                      // Le durate dei film e degli episodi sono diverse
-                      _maxRuntime = null;
-                    }),
-                    style: SegmentedButton.styleFrom(
-                      selectedBackgroundColor: AppColors.accent,
-                      selectedForegroundColor: AppColors.onAccent,
-                      side: const BorderSide(color: AppColors.line),
+                  SizedBox(
+                    width: double.infinity,
+                    child:   SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment(value: "movie", label: Text("Film")),
+                        ButtonSegment(value: "tv", label: Text("Serie TV")),
+                        ButtonSegment(value: "all", label: Text("Entrambi")),
+                      ],
+                      selected: {_type},
+                      showSelectedIcon: false,
+                      onSelectionChanged: (value) => _update(() {
+                        _type = value.first;
+                        // Le durate dei film e degli episodi sono diverse
+                        _maxRuntime = null;
+                      }),
                     ),
                   ),
                 ],
@@ -166,7 +175,11 @@ class _TonightScreenState extends State<TonightScreen> {
 
   // "Non sai decidere?": porta a Sorprendimi con le scelte già fatte qui
   Widget _buildSurpriseEntry() {
-    return Pressable(
+    return _ShortcutCard(
+      icon: Icons.casino_outlined,
+      title: "Sorprendimi",
+      subtitle: "Un titolo a caso, scelto per te",
+      highlighted: true,
       onTap: () => Navigator.push(
         context,
         MaterialPageRoute(
@@ -177,35 +190,16 @@ class _TonightScreenState extends State<TonightScreen> {
           ),
         ),
       ),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-        decoration: BoxDecoration(
-          color: AppColors.accent.withOpacity(0.14),
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: AppColors.accent.withOpacity(0.5)),
-        ),
-        child: const Row(
-          children: [
-            Icon(Icons.casino_outlined, color: AppColors.accent),
-            SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text("Non sai decidere? Sorprendimi",
-                      style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w700)),
-                  SizedBox(height: 2),
-                  Text(
-                    "Dicci cosa cerchi e ti peschiamo un titolo a caso",
-                    style: TextStyle(color: AppColors.textMuted, fontSize: 13),
-                  ),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right_rounded, color: AppColors.accent),
-          ],
-        ),
-      ),
+    );
+  }
+
+  // Si guarda in compagnia: la scheda Match
+  Widget _buildMatchEntry() {
+    return _ShortcutCard(
+      icon: Icons.weekend_outlined,
+      title: "Scegliete in due",
+      subtitle: "Votate insieme con il Match",
+      onTap: () => MainScreen.openTab(context, MainScreen.matchTab),
     );
   }
 
@@ -346,7 +340,7 @@ class _TonightScreenState extends State<TonightScreen> {
       avatar: icon == null
           ? null
           : Icon(icon, size: 18, color: selected ? AppColors.onAccent : AppColors.textMuted),
-      label: Text(label),
+      label: Text(label, maxLines: 1),
       selected: selected,
       showCheckmark: false,
       onSelected: (_) => onTap(),
@@ -355,6 +349,48 @@ class _TonightScreenState extends State<TonightScreen> {
         fontWeight: FontWeight.w700,
       ),
       side: BorderSide(color: selected ? AppColors.accent : AppColors.line),
+    );
+  }
+}
+
+// Scorciatoia compatta in cima a Stasera
+class _ShortcutCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool highlighted;
+  final VoidCallback onTap;
+
+  const _ShortcutCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.highlighted = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Pressable(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: highlighted ? AppColors.accent.withOpacity(0.14) : AppColors.surface,
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          border: Border.all(color: highlighted ? AppColors.accent.withOpacity(0.5) : AppColors.line),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: AppColors.accent),
+            const SizedBox(height: 10),
+            Text(title, style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 2),
+            Text(subtitle, style: const TextStyle(color: AppColors.textMuted, fontSize: 13, height: 1.3)),
+          ],
+        ),
+      ),
     );
   }
 }

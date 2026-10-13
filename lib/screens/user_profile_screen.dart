@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'main_screen.dart';
 import 'package:provider/provider.dart';
 import '../models/user_profile.dart';
 import '../providers/auth_provider.dart';
@@ -619,8 +620,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       icon: Icons.movie_outlined,
       title: _isOwnProfile ? "Il tuo diario è vuoto" : "Diario vuoto",
       message: _isOwnProfile
-          ? "Cerca un film dalla scheda Cerca e registra la tua prima visione."
+          ? "Qui finiscono i film e le serie che guardi, con il tuo voto."
           : "Non ha ancora registrato nessun film.",
+      actionLabel: _isOwnProfile ? "Cerca il primo film" : null,
+      onAction: _isOwnProfile ? () => MainScreen.openTab(context, MainScreen.searchTab) : null,
     );
   }
 }

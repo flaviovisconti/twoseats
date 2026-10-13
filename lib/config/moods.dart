@@ -56,10 +56,10 @@ class RatingOption {
 }
 
 const List<RatingOption> ratingOptions = [
-  RatingOption(null, "Qualsiasi"),
-  RatingOption(6.5, "Almeno 6,5"),
-  RatingOption(7.5, "Almeno 7,5"),
-  RatingOption(8.0, "Solo capolavori (8+)"),
+  RatingOption(null, "Mi va bene tutto"),
+  RatingOption(6.5, "Piaciuto ai più"),
+  RatingOption(7.5, "Molto amato"),
+  RatingOption(8.0, "Solo capolavori"),
 ];
 
 // Periodo di uscita per "Sorprendimi": il backend lo traduce in anni
@@ -71,7 +71,7 @@ class EraOption {
 }
 
 const List<EraOption> eraOptions = [
-  EraOption(null, "Qualsiasi"),
+  EraOption(null, "Di ogni epoca"),
   EraOption("classici", "Classici (fino al 1989)"),
   EraOption("90-2000", "Dal 1990 al 2009"),
   EraOption("recenti", "Dal 2010 a oggi"),

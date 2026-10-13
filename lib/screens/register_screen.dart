@@ -1,6 +1,9 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../config/api_config.dart';
+import '../theme/app_theme.dart';
 import '../widgets/ui/auth_layout.dart';
 import '../utils/password_rules.dart';
 import '../widgets/ui/common.dart';
@@ -120,6 +123,20 @@ class _RegisterScreenState extends State<RegisterScreen> {
           label: "Registrati",
           isLoading: _isLoading,
           onPressed: _handleRegister,
+        ),
+        const SizedBox(height: 16),
+        // Cosa sarà visibile, detto prima di creare l'account
+        const Text(
+          "Gli altri vedranno il tuo username, il diario e le recensioni. L'email resta privata.",
+          textAlign: TextAlign.center,
+          style: TextStyle(color: AppColors.textMuted, fontSize: 13, height: 1.4),
+        ),
+        TextButton(
+          onPressed: () => launchUrl(
+            Uri.parse("${ApiConfig.webAppUrl}/privacy.html"),
+            mode: LaunchMode.externalApplication,
+          ),
+          child: const Text("Leggi l'informativa sulla privacy"),
         ),
       ],
     );

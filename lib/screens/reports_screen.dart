@@ -168,8 +168,14 @@ class _ReportCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (item.author != null)
-                    InkWell(
-                      onTap: item.authorId == null
+                    // Link all'autore: pulsante vero, con un'area di tocco comoda
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(0, 40),
+                        alignment: Alignment.centerLeft,
+                      ),
+                      onPressed: item.authorId == null
                           ? null
                           : () => Navigator.push(
                                 context,

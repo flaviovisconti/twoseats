@@ -174,7 +174,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
                 padding: EdgeInsets.only(top: 8),
                 child: Text(
                   "Disponibilità in Italia: dati JustWatch",
-                  style: TextStyle(color: AppColors.textFaint, fontSize: 11),
+                  style: TextStyle(color: AppColors.textFaint, fontSize: 12),
                 ),
               ),
             const SizedBox(height: 24),
@@ -350,7 +350,7 @@ class _ResultTileState extends State<_ResultTile> {
                             widget.likes!,
                             style: const TextStyle(
                               color: AppColors.textPrimary,
-                              fontSize: 11,
+                              fontSize: 12,
                               fontWeight: FontWeight.w700,
                               fontFeatures: AppText.tabular,
                             ),
@@ -385,7 +385,7 @@ class _ResultTileState extends State<_ResultTile> {
             if (providers.streaming.isEmpty) {
               return const Text(
                 "Non in abbonamento",
-                style: TextStyle(color: AppColors.textFaint, fontSize: 11),
+                style: TextStyle(color: AppColors.textFaint, fontSize: 12),
               );
             }
             final mine = UserService.subscriptions.value ?? {};
@@ -399,7 +399,7 @@ class _ResultTileState extends State<_ResultTile> {
                     padding: EdgeInsets.only(top: 4),
                     child: Text(
                       "Nei tuoi abbonamenti",
-                      style: TextStyle(color: AppColors.accent, fontSize: 11, fontWeight: FontWeight.w600),
+                      style: TextStyle(color: AppColors.accent, fontSize: 12, fontWeight: FontWeight.w600),
                     ),
                   ),
               ],
