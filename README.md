@@ -4,7 +4,7 @@
 
 TwoSeats è un'app per tenere il diario dei film e delle serie viste e per scegliere cosa guardare insieme. La funzione principale è **Match**: due o più persone entrano nella stessa stanza, scorrono le proposte e l'app trova in tempo reale i titoli che piacciono a tutti.
 
-> **Nota sullo sviluppo:** progetto realizzato con il supporto di strumenti di AI generativa (es. Claude) per la scrittura del codice. Idea, requisiti, scelte tecniche, pubblicazione online e test sono stati curati da me. Il nome interno del progetto era *Cinemapp*.
+> **Come è stato realizzato:** il codice del backend e dell'app è stato scritto in gran parte da strumenti di AI generativa (Claude), che hanno anche proposto molte delle soluzioni tecniche, compresa la configurazione del server. Il mio ruolo è stato avere l'idea, decidere le funzionalità, guidare lo sviluppo passo per passo, provare l'app e seguirne la pubblicazione online. Le mie competenze di programmazione sono ancora di base: sto usando questo progetto anche per studiarle. Il nome interno del progetto era *Cinemapp*.
 
 ## Funzionalità
 
@@ -39,7 +39,3 @@ Il backend serve anche la versione web dell'app, quindi API e pagina sono sullo 
 2. Avvia con `flutter run --dart-define=API_HOST=localhost:8080`
 
 Le credenziali stanno solo in `secrets.properties`, che è escluso da Git.
-
-## Cosa ho imparato
-
-Progettazione di API REST e di un database relazionale, comunicazione in tempo reale con WebSocket, autenticazione con token e gestione sicura delle password, integrazione di un'API esterna, sviluppo di un'app multipiattaforma, test automatici e messa online di un servizio su un server Linux.
