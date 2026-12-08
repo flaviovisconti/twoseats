@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <!--
+    If you are serving your web app in a path other than the root, change the
+    href value below to reflect the base path you are serving from.
+
+    The path provided below has to start and end with a slash "/" in order for
+    it to work correctly.
+
+    For more details:
+    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+
+    This is a placeholder for base href that will be replaced by the value of
+    the `--base-href` argument provided to `flutter build`.
+  -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="Il diario dei tuoi film e delle tue serie, e le serate da scegliere insieme.">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="theme-color" content="#141210">
+  <meta name="color-scheme" content="dark">
+  <meta name="apple-mobile-web-app-title" content="TwoSeats">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>TwoSeats</title>
+  <link rel="manifest" href="manifest.json">
+  <!-- Mentre l'app si carica: il buio della sala e il logo, non una pagina bianca -->
+  <style>
+    html, body { margin: 0; height: 100%; background: #141210; }
+    #avvio {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: #141210; transition: opacity 240ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    #avvio img { width: 72px; height: auto; animation: respiro 1.6s ease-in-out infinite; }
+    @keyframes respiro { 50% { opacity: 0.55; transform: scale(0.96); } }
+    @media (prefers-reduced-motion: reduce) { #avvio img { animation: none; } }
+  </style>
+</head>
+<body>
+  <div id="avvio" aria-label="TwoSeats si sta caricando"><img src="avvio.svg" alt=""></div>
+  <script>
+    // Tolgo il logo di caricamento quando Flutter ha disegnato il primo fotogramma
+    window.addEventListener("flutter-first-frame", function () {
+      var el = document.getElementById("avvio");
+      if (!el) return;
+      el.style.opacity = "0";
+      setTimeout(function () { el.remove(); }, 260);
+    });
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

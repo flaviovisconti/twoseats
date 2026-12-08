@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Bozza B: le due poltrone davanti allo schermo, che si accende -->
+  <rect width="1024" height="1024" fill="#141210"/>
+  <rect x="172" y="130" width="680" height="230" rx="32" fill="#2F2A25"/>
+  <path d="M478 192 L572 245 L478 298 Z" fill="#F2A93B" stroke="#F2A93B" stroke-width="22" stroke-linejoin="round"/>
+  <g fill="#F2A93B">
+    <rect x="252" y="430" width="210" height="260" rx="60"/>
+    <rect x="562" y="430" width="210" height="260" rx="60"/>
+  </g>
+  <g fill="#C9822A">
+    <rect x="244" y="650" width="226" height="116" rx="36"/>
+    <rect x="554" y="650" width="226" height="116" rx="36"/>
+  </g>
+  <g fill="#F2E6D3">
+    <rect x="190" y="590" width="50" height="210" rx="25"/>
+    <rect x="487" y="590" width="50" height="210" rx="25"/>
+    <rect x="784" y="590" width="50" height="210" rx="25"/>
+    <rect x="222" y="780" width="580" height="40" rx="20"/>
+    <rect x="266" y="800" width="40" height="70" rx="14"/>
+    <rect x="718" y="800" width="40" height="70" rx="14"/>
+  </g>
+</svg>
