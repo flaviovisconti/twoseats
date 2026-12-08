@@ -9,7 +9,7 @@ TwoSeats è un'app per tenere il diario dei film e delle serie viste e per scegl
 ## Funzionalità
 
 - **Match**: stanza con codice o link d'invito, swipe in tempo reale (WebSocket), filtri per genere e piattaforma, più round fino al titolo scelto
-- **Diario**: film visti con data, voto e rewatch, recensioni con avviso spoiler, avanzamento delle serie per episodio
+- **Diario**: film visti con data, voto e rewatch, recensioni con avviso spoiler, avanzamento delle serie
 - **"Cosa guardo stasera?" e "Sorprendimi"**: proposte filtrate per umore, tempo a disposizione, voto e abbonamenti, escludendo i titoli già visti
 - **Dove vederlo**: piattaforme di streaming disponibili in Italia, con quelle dell'utente in cima
 - **Social**: profili, persone seguite, feed degli amici con like e commenti, notifiche, compatibilità dei gusti tra due utenti, riepilogo dell'anno
